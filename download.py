@@ -7,7 +7,8 @@ The PDFs are too big to commit, so sets.json keeps a pointer to each booklet on 
     ./download.py                 download every set in sets.json that isn't in instructions/ yet
     ./download.py 10276 42115     add these sets (looked up on lego.com), then download them
     ./download.py --dry-run       show what would be downloaded
-    ./download.py --refresh       look every set up on lego.com again (if a link stops working)
+    ./download.py --refresh       look every set up on lego.com again (if a link stops working);
+                                  sets with "pinned": true keep the booklets sets.json lists
 
 PDFs you put in instructions/ yourself (<set number>.pdf) are added to sets.json automatically,
 so committing sets.json is enough to get them back on another machine.
@@ -35,7 +36,8 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 NAME_RE = re.compile(r"^(\d{3,7})(?:[-_ ].*)?$")
 
 
-FIELDS = ("number", "name", "theme", "year", "pieces", "legacy", "booklets")
+FIELDS = ("number", "name", "theme", "year", "pieces", "legacy", "inventory_version", "pinned", "booklets",
+          "other_booklets")
 REBRICKABLE = ROOT / "data" / "rebrickable"
 
 
@@ -168,6 +170,10 @@ def main(argv=None) -> int:
     changed = False
     for num in todo:
         if num in sets and not args.refresh and num not in incomplete:
+            continue
+        if sets.get(num, {}).get("pinned"):
+            if args.refresh:
+                print(f"{num}: pinned to its booklets in sets.json, not looked up again")
             continue
         print(f"{num}: looking up on lego.com ...", flush=True)
         try:

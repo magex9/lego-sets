@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pymupdf
 
-from . import sorting
+from . import revision, sorting
 from .brickset import Brickset
 from .ldraw import LDraw, candidates, extent
 from . import clearbg
@@ -573,6 +573,36 @@ def legacy_note(d: dict) -> str:
             f'piece together (from Rebrickable\'s inventory of the set). {book}</p>')
 
 
+def revision_note(d: dict) -> str:
+    r = d.get("revision")
+    if not r:
+        return ""
+    rows = "".join(f'<li>{e(c["name"])}, {e(c["colour"])} <span class="muted">({e(c["element_id"])})</span>: '
+                   f'{c["from"]} → <b>{c["to"]}</b></li>' for c in r["changes"])
+    return (f'<p class="note small"><b>Later version of the set.</b> LEGO changed some parts after the booklet was '
+            f'printed. The checklists follow Rebrickable\'s inventory version {r["version"]}, not the booklet:</p>'
+            f'<ul class="note small">{rows}</ul>')
+
+
+def pdf_name(url: str) -> str:
+    return url.rstrip("/").split("/")[-1].removesuffix(".pdf")
+
+
+def booklets_note(d: dict, booklets: list[dict], other: list[dict]) -> str:
+    """sets.json "other_booklets": LEGO printed more than one version of the instructions, with different parts.
+    Says which booklet this site follows and how the others differ."""
+    if not other:
+        return ""
+    mine = ", ".join(pdf_name(b["url"]) for b in booklets)
+    rows = "".join(
+        f'<li><a href="{e(b["url"])}" target="_blank" rel="noopener">{e(pdf_name(b["url"]))}</a>'
+        + (f' · {b["pieces"]:,} pieces in its parts list' if b.get("pieces") else "")
+        + (f': {e(b["note"])}' if b.get("note") else "") + "</li>" for b in other)
+    return (f'<p class="note small"><b>More than one booklet.</b> LEGO printed several versions of the instructions '
+            f'for this set, with different parts. This site follows booklet {e(mine)} ({d["checks"]["index"]:,} pieces '
+            f'in its parts list), the one in this copy of the set. The others:</p><ul class="note small">{rows}</ul>')
+
+
 def copy_gallery(pics: list[Path], out: Path) -> list[str]:
     """The set's pictures into sets/<n>/gallery/; the first (the front of the box) becomes cover.jpg,
     the picture on the home page's card. None found: the cover stays the booklet's title page."""
@@ -604,7 +634,7 @@ def carousel_html(d: dict, gallery: list[str], rb_set: str) -> str:
 
 
 def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = (), rb_set: str = "",
-                   gallery: list[str] = ()) -> str:
+                   gallery: list[str] = (), other_booklets: list[dict] = ()) -> str:
     tiles = "".join(f"""
     <a class="tile tile-{sid}" href="{sid}.html"><h3>{title}</h3><p>{desc}</p></a>""" for sid, title, desc in SECTIONS)
     figs = ""
@@ -640,7 +670,7 @@ def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = ()
       </dl>
       <div class="tiles">{tiles}
       </div>
-      {note}{legacy_note(d)}
+      {note}{legacy_note(d)}{revision_note(d)}{booklets_note(d, list(booklets), list(other_booklets))}
     </div>
   </section>
   {figs}
@@ -752,10 +782,15 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
             nums = {}
         else:
             js = json.loads(jpath.read_text(encoding="utf-8"))
+            changed = []
+            if version := manifest.get(num, {}).get("inventory_version"):
+                changed = revision.apply(js, rb, info.get("rebrickable_set") or f"{num}-1", int(version), log)
             pages = render_cover(pdfs[0], out / "cover.jpg")
             pages += sum(len(pymupdf.open(p)) for p in pdfs[1:])
             d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb,
                          out, collect_part_images(out, js, rb))
+            if changed:
+                d["revision"] = {"version": int(version), "changes": changed}
             made = render_pages(pdfs, out, d["slides"])
             nums = {k: (v.get("rebrickable_part"),) for k, v in js["parts"].items()}
         if made:
@@ -768,8 +803,9 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
         rb_set = info.get("rebrickable_set") or f"{num}-1"
         about = brickset.info(rb_set)
         gallery = copy_gallery(brickset.gallery(rb_set), out)
-        (out / "index.html").write_text(set_index_html(d, about, manifest.get(num, {}).get("booklets") or [], rb_set,
-                                                       gallery), encoding="utf-8")
+        entry = manifest.get(num, {})
+        (out / "index.html").write_text(set_index_html(d, about, entry.get("booklets") or [], rb_set, gallery,
+                                                       entry.get("other_booklets") or []), encoding="utf-8")
         for sid, title, _ in SECTIONS:
             (out / f"{sid}.html").write_text(section_html(d, sid, title), encoding="utf-8")
         summaries.append(d)

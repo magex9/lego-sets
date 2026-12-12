@@ -52,6 +52,7 @@ class Rebrickable:
                 _fetch(RB_URL.format(name), p, log)
         self.sets, self.themes, self.figs, self.colors = {}, {}, {}, {}
         self.set_inv, self.inv_figs = {}, defaultdict(list)
+        self.inv_versions = defaultdict(dict)           # set -> {version: inventory id}
         self.elements, self.part_cats, self.part_names, self.color_ids = {}, {}, {}, {}
         try:
             for r in _rows(self.dir / "sets.csv.gz"):
@@ -59,6 +60,7 @@ class Rebrickable:
             for r in _rows(self.dir / "themes.csv.gz"):
                 self.themes[r["id"]] = r
             for r in _rows(self.dir / "inventories.csv.gz"):   # keep the lowest version per set
+                self.inv_versions[r["set_num"]][int(r["version"])] = r["id"]
                 cur = self.set_inv.get(r["set_num"])
                 if cur is None or int(r["version"]) < cur[0]:
                     self.set_inv[r["set_num"]] = (int(r["version"]), r["id"])
@@ -141,6 +143,16 @@ class Rebrickable:
                 out.append({"part": r["part_num"], "color": self.color_ids.get(r["color_id"]),
                             "color_id": r["color_id"], "qty": int(r["quantity"]) * (times or 1),
                             "spare": r["is_spare"] == "True", "fig": times is not None, "img": r["img_url"] or None})
+        return out
+
+    def inventory_counts(self, set_num: str, versions) -> dict[int, dict[tuple[str, str], int]]:
+        """Pieces (spares left out) per (part, colour id) in the given inventory versions of a set."""
+        ids = {self.inv_versions.get(set_num, {}).get(v): v for v in versions}
+        out = {v: defaultdict(int) for v in versions}
+        for r in _rows(self.dir / "inventory_parts.csv.gz"):
+            v = ids.get(r["inventory_id"])
+            if v is not None and r["is_spare"] != "True":
+                out[v][(r["part_num"], r["color_id"])] += int(r["quantity"])
         return out
 
     def element_for(self, part: str, color_id: str) -> str | None:

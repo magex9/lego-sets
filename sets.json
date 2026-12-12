@@ -467,10 +467,26 @@
     "theme": "Star Wars",
     "year": 2015,
     "pieces": 517,
+    "pinned": true,
     "booklets": [
       {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6175800.pdf",
+        "size": 21737761,
+        "pieces": 531
+      }
+    ],
+    "other_booklets": [
+      {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6136399.pdf",
-        "size": 16660085
+        "size": 16660085,
+        "pieces": 515,
+        "note": "the first version, linked from lego.com in the US and Canada: white 4x1 curved bricks, 16 grey 1x4 plates, 4 grey 2x4 plates and no inverted curved bricks or boat-stud plates"
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6136392.pdf",
+        "size": 17524516,
+        "pieces": 515,
+        "note": "the first version again, linked from lego.com in other countries: the same steps and parts as 6136399"
       }
     ]
   },

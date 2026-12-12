@@ -33,6 +33,17 @@ Legacy sets aren't parsed. Their checklists and re-bag sorter use Rebrickable's 
 one "All pieces" group (spares and minifigure parts listed apart). The instructions are the booklet's pages, one per
 slide: save scans as `instructions/<set>.pdf` (or `-1.pdf`, `-2.pdf` …) and rebuild. They're marked "Legacy" on the site.
 
+### Sets with more than one version of the booklet
+LEGO sometimes changes parts after a set first ships, and prints a new booklet. lego.com may still link the old one
+(75101: lego.com has 515-piece booklets, the box had booklet 6175800 with 531). The number is on the back of your
+booklet: put it in the set's `booklets` URL (`https://www.lego.com/cdn/product-assets/product.bi.core.pdf/<number>.pdf`),
+add `"pinned": true` so `./download.py --refresh` keeps it, and list the other versions under `"other_booklets"`
+(`url`, `pieces`, `note`): the set's page then says which booklet the site follows and how the others differ.
+Delete `instructions/<set>.pdf` and run `./download.py` and `./build.sh <set>`.
+
+Without the right booklet, `"inventory_version": 2` makes the checklists follow that version of the set's
+Rebrickable inventory instead of the booklet (the step pictures stay the booklet's).
+
 `./download.py --dry-run` shows what would be downloaded; `./download.py --refresh` looks every set up again if a link stops working.
 
 The first run creates `.venv` and installs `requirements.txt`. Options:

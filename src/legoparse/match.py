@@ -144,6 +144,8 @@ class Matcher:
             if exact is not None:
                 fixed[a] = self.index.index(exact)
 
+        self._repeats(steps, groups, keys, C, fixed)
+
         # which build unit (step / sub-step) each callout item belongs to
         unit_of, units = {}, []
         for st in steps:
@@ -212,6 +214,37 @@ class Matcher:
                 it.confidence = conf
         self.C, self.keys, self.groups, self.assign = C, keys, groups, assign
 
+
+    def _repeats(self, steps, groups, keys, C, fixed):
+        """Steps of a second colour path (alt_of, see layout.alt_paths) that show the same parts as the
+        first path's step are the shared bags' build again: count them once. Each side's pictures are
+        separate objects, so compare the index parts they look most like."""
+        at = {k: a for a, k in enumerate(keys)}
+
+        def sig(st):
+            out = []
+            for u in [st] + st.subs:
+                for it in u.items:
+                    if it.img is None:
+                        return None
+                    a = at[(it.page.book, it.img.xref)]
+                    out.append((fixed[a] if a in fixed else int(np.argmin(C[a])), it.qty))
+            return sorted(out) or None
+
+        n = tried = 0
+        for st in steps:
+            if not st.alt_of:
+                continue
+            tried += 1
+            mine = sig(st)
+            orig = next((o for o in st.alt_of if mine is not None and sig(o) == mine), None)
+            if orig is not None:
+                st.repeat_of = orig
+                for u in [st] + st.subs:
+                    u.counts = False
+                n += 1
+        if tried:
+            self.log(f"colour paths: {n} of {tried} steps repeat the first path's parts and count once")
 
     def _apply_runs(self, events, steps, groups, keys, assign, unit_of):
         want = {i: e.qty for i, e in enumerate(self.index)}

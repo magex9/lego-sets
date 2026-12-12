@@ -46,12 +46,12 @@ The first run creates `.venv` and installs `requirements.txt`. Options:
 - `dist/sets/<n>/index.html`: set overview. At the bottom: LEGO's description of the set, its specifications (ages,
   model size, designer, original price, on sale from/to) and useful links (LEGO.com, the instruction PDFs, Brickset,
   Rebrickable, BrickLink). Links to four sections:
-  - **Instructions**: slideshow. The current step is shown large, with upcoming steps as thumbnails along the bottom.
+  - **Builder** (instructions.html): slideshow. The current step is shown large, with upcoming steps as thumbnails along the bottom.
     Use ← → or space to move, P to show the parts for the step, and swipe on a phone. Your place is remembered.
-  - **Quick checklist**: one compact list per bag, sorted by colour, laid out to print on few pages
+  - **Bags** (checklist-short.html): one compact list per bag, sorted by colour, laid out to print on few pages
     (about 3 pages for 1,000 pieces). You can turn off pictures or names to save more paper or ink.
-  - **Full checklist**: every step with its picture and parts (name, colour, element and design ID). Ticks are saved.
-  - **Re-bag sorter**: for putting a finished set back into its bags for the next builder.
+  - **Full** (checklist-full.html): every step with its picture and parts (name, colour, element and design ID). Ticks are saved.
+  - **Filters** (rebag.html): for putting a finished set back into its bags for the next builder.
     Search for a piece (or filter by colour) to see which bag(s) it goes into and how many go in each.
     Click a piece's picture to zoom in (← → for the next piece) and compare its real size with a 2×4 brick.
     **Group by** any order of colour family (all the blues, all the beiges …), size (tiny 1×1, small 1×2, medium up

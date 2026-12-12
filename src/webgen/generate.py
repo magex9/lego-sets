@@ -23,10 +23,10 @@ from . import clearbg
 
 STATIC = Path(__file__).parent / "static"
 SECTIONS = [
-    ("instructions", "Instructions", "Step-by-step slideshow with upcoming steps along the bottom."),
-    ("checklist-short", "Quick checklist", "Compact, printable parts list per bag. Fits on as few pages as possible."),
-    ("checklist-full", "Full checklist", "Every part, step by step, with names, colours and IDs. Ticks are saved."),
-    ("rebag", "Re-bag sorter", "Look up a loose piece and see which bag it goes back into for the next builder."),
+    ("instructions", "Builder", "Step-by-step slideshow with upcoming steps along the bottom."),
+    ("checklist-short", "Bags", "Compact, printable parts list per bag. Fits on as few pages as possible."),
+    ("checklist-full", "Full", "Every part, step by step, with names, colours and IDs. Ticks are saved."),
+    ("rebag", "Filters", "Look up a loose piece and see which bag it goes back into for the next builder."),
 ]
 
 
@@ -61,6 +61,8 @@ def bag_label(k: str) -> str:
 
 
 def bag_key(p: dict, keys: dict) -> str:
+    if p.get("bags"):
+        return "+".join(str(n) for n in sorted(p["bags"]))
     if p["bag"] is not None:
         return keys.get(p["bag"], str(p["bag"]))
     if p["step"] == "Minifig":
@@ -194,16 +196,18 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb,
                            "loose": plist(node["loose_parts"])})
         for st in node["steps"]:
             merged = plist(st["parts"])
+            # same step on another colour path (21329): shown, but its parts are counted on the first path
+            rep = {"rep": [st["repeat_of"]["step"], st["repeat_of"]["page"]]} if st.get("repeat_of") else {}
             for sub in st["sub_steps"]:
                 if sub["page"] != st["page"] and sub["image"]:   # on its own page: own slide
                     slides.append({"t": "step", "bag": bkey, "step": st["step"], "sub": sub["sub_step"],
                                    "book": st["book"], "pdf": sub.get("pdf"), "page": sub["page"], "img": sub["image"],
-                                   "x": sub["multiplier"], "parts": plist(sub["parts"])})
+                                   "x": sub["multiplier"], "parts": plist(sub["parts"]), **rep})
                 else:                                            # drawn inside the step's picture
                     merged += plist(sub["parts"])
             slides.append({"t": "step", "bag": bkey, "step": st["step"], "book": st["book"],
                            "pdf": st.get("pdf"), "page": st["page"], "img": st["image"], "x": st["multiplier"],
-                           "parts": merged})
+                           "parts": merged, **rep})
 
     add_pdf_index(slides, js, books)
     s = js["set"]
@@ -447,6 +451,38 @@ def card_html(d: dict) -> str:
 </a>"""
 
 
+def all_minifigs_html(sets: list[dict]) -> str:
+    """Every minifigure in the collection, once each (with every set it comes in), A to Z by name."""
+    figs: dict[str, dict] = {}
+    for d in sets:
+        for f in d["minifigs"]:
+            if f.get("part"):                       # booklet parts standing in for a missing list
+                continue
+            g = figs.setdefault(f["id"], {"name": f["name"], "img": f["img"] and f"sets/{d['num']}/{f['img']}",
+                                          "qty": 0, "sets": []})
+            g["qty"] += f["qty"]
+            g["sets"].append(d)
+    if not figs:
+        return ""
+    qty = lambda g: f" ×{g['qty']}" if g["qty"] > 1 else ""
+    def fig(g):
+        short = g["name"].split(",")[0].strip()
+        img = (f'<img loading="lazy" src="{e(g["img"])}" alt="">' if g["img"] else '<div class="fig-ph">?</div>')
+        links = " ".join(f'<a href="sets/{d["num"]}/index.html" title="{e(d["name"])}">#{e(d["num"])}</a>' for d in g["sets"])
+        q = " ".join([g["name"]] + [f'{d["num"]} {d["name"]} {d.get("theme") or ""}' for d in g["sets"]]).lower()
+        return (f'<figure data-q="{e(q)}" title="{e(g["name"])}">{img}<figcaption>{e(short)}'
+                f'{qty(g)}<span class="fig-sets">{links}</span></figcaption></figure>')
+    ordered = sorted(figs.values(), key=lambda g: g["name"].lower())
+    n_sets = len({d["num"] for g in figs.values() for d in g["sets"]})
+    return f"""
+  <details class="allfigs" open>
+    <summary><h2 class="theme-head">Minifigures <span class="muted">{len(figs)} in {n_sets} sets</span></h2></summary>
+    <input type="search" class="fig-filter" placeholder="Find a minifigure, set or theme…" aria-label="Find a minifigure">
+    <div class="fig-grid small-figs">{"".join(fig(g) for g in ordered)}</div>
+    <p class="muted small fig-none" hidden>No minifigures match.</p>
+  </details>"""
+
+
 def index_html(sets: list[dict]) -> str:
     themes: dict[str, list[dict]] = {}
     for d in sets:
@@ -468,7 +504,7 @@ def index_html(sets: list[dict]) -> str:
     <nav class="chips theme-nav">{nav}</nav>
   </div>
 </header>
-<main class="wrap">{groups}
+<main class="wrap">{all_minifigs_html(sets)}{groups}
 </main>"""
     return page("LEGO sets", body, 0, "home")
 
@@ -538,7 +574,38 @@ def legacy_note(d: dict) -> str:
             f'piece together (from Rebrickable\'s inventory of the set). {book}</p>')
 
 
-def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = (), rb_set: str = "") -> str:
+def copy_gallery(pics: list[Path], out: Path) -> list[str]:
+    """The set's pictures into sets/<n>/gallery/; the first (the front of the box) becomes cover.jpg,
+    the picture on the home page's card. None found: the cover stays the booklet's title page."""
+    dest = out / "gallery"
+    if dest.exists():
+        shutil.rmtree(dest)
+    if not pics:
+        return []
+    dest.mkdir()
+    for p in pics:
+        shutil.copy2(p, dest / p.name)
+    shutil.copy2(pics[0], out / "cover.jpg")
+    return [f"gallery/{p.name}" for p in pics]
+
+
+def carousel_html(d: dict, gallery: list[str], rb_set: str) -> str:
+    """The set page's pictures, one at a time: swipe or the arrows (static/theme.js: carousels)."""
+    if not gallery:
+        return f'<img class="hero-cover" src="cover.jpg" alt="Cover of {e(d["name"])}">'
+    slides = "".join(f'<img src="{e(g)}" alt="{e(d["name"])}, picture {i} of {len(gallery)}"'
+                     f'{" loading=lazy" if i > 1 else ""}>' for i, g in enumerate(gallery, 1))
+    nav = "" if len(gallery) < 2 else (
+        '<button class="car-btn prev" aria-label="Previous picture">‹</button>'
+        '<button class="car-btn next" aria-label="Next picture">›</button>'
+        f'<div class="car-dots">{"".join(f"<button aria-label=\"Picture {i}\"></button>" for i in range(1, len(gallery) + 1))}</div>')
+    return (f'<div class="carousel hero-cover"><div class="car-track">{slides}</div>{nav}</div>'
+            f'<p class="car-credit muted small">Pictures: LEGO, via <a href="https://brickset.com/sets/{e(rb_set)}" '
+            f'target="_blank" rel="noopener">Brickset</a></p>')
+
+
+def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = (), rb_set: str = "",
+                   gallery: list[str] = ()) -> str:
     tiles = "".join(f"""
     <a class="tile tile-{sid}" href="{sid}.html"><h3>{title}</h3><p>{desc}</p></a>""" for sid, title, desc in SECTIONS)
     figs = ""
@@ -562,7 +629,7 @@ def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = ()
 <header class="site-head"><div class="wrap head-row"><a class="back" href="../../index.html">← All sets</a>{colour_studs(d)}{THEME_SLOT}</div></header>
 <main class="wrap">
   <section class="hero">
-    <img class="hero-cover" src="cover.jpg" alt="Cover of {e(d['name'])}">
+    <div class="hero-pics">{carousel_html(d, list(gallery), rb_set or f"{d['num']}-1")}</div>
     <div>
       <div class="eyebrow">{meta_line(d)}{legacy_badge(d)}</div>
       <h1>{e(d['name'])}</h1>
@@ -701,8 +768,9 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
                                      + ";\n", encoding="utf-8")
         rb_set = info.get("rebrickable_set") or f"{num}-1"
         about = brickset.info(rb_set)
-        (out / "index.html").write_text(set_index_html(d, about, manifest.get(num, {}).get("booklets") or [], rb_set),
-                                        encoding="utf-8")
+        gallery = copy_gallery(brickset.gallery(rb_set), out)
+        (out / "index.html").write_text(set_index_html(d, about, manifest.get(num, {}).get("booklets") or [], rb_set,
+                                                       gallery), encoding="utf-8")
         for sid, title, _ in SECTIONS:
             (out / f"{sid}.html").write_text(section_html(d, sid, title), encoding="utf-8")
         summaries.append(d)

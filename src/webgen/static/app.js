@@ -47,9 +47,12 @@
   // how the pictures look: size (slider) and background, the same on every set
   // "transparent" (the default): no tile, the page's own colour shows behind the see-through pictures
   const BGS = ["transparent", "#e8eaed", "#ffffff", "#f3ead7", "#dde9f7", "#e3f1e0", "#f6e1ea", "#9aa0a6", "#2b2d30"];
-  const look = { size: prefs.get("rb-size", 160), bg: prefs.get("rb-bg2", "transparent") };
+  const STROKES = ["transparent", "#1d1d1b", "#ffffff", "#9aa0a6", "#f2c200", "#c91a09", "#0055bf"];
+  const look = { size: prefs.get("rb-size", 160), bg: prefs.get("rb-bg2", "transparent"), stroke: prefs.get("rb-stroke", "transparent") };
   function applyLook() {
     const root = document.documentElement.style, h = look.bg.replace("#", "");
+    // outline round every part picture: a 2px ring, or none
+    root.setProperty("--rb-ring", look.stroke === "transparent" ? "0 0 0 0 transparent" : `0 0 0 2px ${look.stroke}`);
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
     root.setProperty("--rb-w", `${look.size}px`);
     root.setProperty("--rb-bg", look.bg);
@@ -58,6 +61,42 @@
     root.setProperty("--rb-blend", look.bg === "transparent" || 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply");
   }
   applyLook();
+
+  /* "Pictures" control, on every page's toolbar: the background and outline of the part pictures
+     (Builder, Bags, Full, Filters and the zoom all follow it; saved for every set) */
+  function lookHtml() {
+    const sw = (kind, c, cur) => c === "transparent"
+      ? `<button class="bgsw none${cur === c ? " on" : ""}" data-${kind}="${c}" title="None"></button>`
+      : `<button class="bgsw${cur === c ? " on" : ""}" data-${kind}="${c}" style="background:${c}" title="${c}"></button>`;
+    const pick = (kind, cur, fallback) =>
+      `<input type="color" data-${kind}-any value="${cur === "transparent" ? fallback : cur}" title="Any colour">`;
+    return `<details class="lookpick no-print"><summary title="Background and outline of the part pictures">🎨 Pictures</summary>
+      <div class="lookpanel">
+        <div class="lp-row"><span>Background</span>${BGS.map((c) => sw("bg", c, look.bg)).join("")}${pick("bg", look.bg, "#e8eaed")}</div>
+        <div class="lp-row"><span>Outline</span>${STROKES.map((c) => sw("stroke", c, look.stroke)).join("")}${pick("stroke", look.stroke, "#1d1d1b")}</div>
+        <div class="lp-demo"><span class="lp-tile">${(() => { const e = Object.keys(P).find((k) => P[k].hi); return e ? pimg(e, "") : ""; })()}</span>
+          <span class="muted small">Same on Builder, Bags, Full and Filters</span></div>
+      </div></details>`;
+  }
+  function setLook(kind, c) {
+    look[kind] = c;
+    prefs.set(kind === "bg" ? "rb-bg2" : "rb-stroke", c);
+    applyLook();
+    for (const b of document.querySelectorAll(`.lookpick [data-${kind}]`)) b.classList.toggle("on", b.dataset[kind] === c);
+  }
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".lookpick [data-bg], .lookpick [data-stroke]");
+    if (b) setLook(b.dataset.bg !== undefined ? "bg" : "stroke", b.dataset.bg ?? b.dataset.stroke);
+    else if (!ev.target.closest(".lookpick")) document.querySelectorAll(".lookpick[open]").forEach((d) => { d.open = false; });
+  });
+  document.addEventListener("input", (ev) => {
+    if (ev.target.matches("[data-bg-any]")) setLook("bg", ev.target.value);
+    if (ev.target.matches("[data-stroke-any]")) setLook("stroke", ev.target.value);
+  });
+  // the sticky page bar's height, for things that stick just below it
+  const barH = () => { const b = document.querySelector(".bar"); if (b) document.documentElement.style.setProperty("--bar-h", `${b.offsetHeight}px`); };
+  barH();
+  window.addEventListener("resize", barH);
 
   /* the piece's studs as dots, one per stud in its footprint (2×4: two rows of four), so a long piece
      stands out from a small one at a glance. Up to 4 wide and 10 long (smaller dots past 10 studs);
@@ -201,6 +240,7 @@
         ${bagStarts.length ? `<select id="bagsel" title="Jump to bag">${bagStarts.map(([s, n]) =>
           `<option value="${n}">${esc(bagLabel(s.bag))}</option>`).join("")}</select>` : ""}
         <span class="grow"></span>
+        ${lookHtml()}
         <label class="small tsize" title="Size of the part pictures and the step pictures along the bottom">Thumbnails
           <input type="range" id="tsize" min="70" max="260" step="10" value="${thumb}"></label>
         <button id="pg" class="pg" title="Show the whole booklet page (F)"></button>
@@ -232,7 +272,8 @@
           <p class="muted">${bag ? `${bag.pieces} pieces · ${bag.parts.length} kinds` : ""}</p>${loose}${all}</div>`;
       }
       return `<img class="main" src="${esc(s.img)}" alt="${esc(title(s))}">
-        <span class="badge">${S.legacy ? "" : `${esc(bagLabel(s.bag))} · `}${esc(title(s))}${s.x > 1 ? ` · build ${s.x}×` : ""}</span>
+        <span class="badge">${S.legacy ? "" : `${esc(bagLabel(s.bag))} · `}${esc(title(s))}${s.x > 1 ? ` · build ${s.x}×` : ""}${
+          s.rep ? ` · same as page ${s.rep[1]} (other colour)` : ""}</span>
         <button class="nav prev" aria-label="Previous">‹</button><button class="nav next" aria-label="Next">›</button>`;
     }
 
@@ -363,6 +404,7 @@
       app.innerHTML = `
         <div class="toolbar no-print">
           <button class="primary" id="print">Print</button>
+          ${lookHtml()}
           <label><input type="checkbox" id="o-pics" ${opts.pics ? "checked" : ""}> Pictures</label>
           <label><input type="checkbox" id="o-names" ${opts.names ? "checked" : ""}> Names</label>
           <label><input type="checkbox" id="o-extras" ${opts.extras ? "checked" : ""}> Minifig &amp; extra parts</label>
@@ -413,11 +455,18 @@
     const done = store.get("full", {});
     let q = "", hideDone = store.get("full-hide", false);
     const open = store.get("full-open", {});
+    // picture sizes (sliders), the same on every set
+    const size = { step: prefs.get("full-step", 420), part: prefs.get("full-part", 72) };
+    const applySize = () => {
+      app.style.setProperty("--fs-w", `${size.step}px`);
+      app.style.setProperty("--fp-w", `${size.part}px`);
+    };
+    applySize();
 
     // steps with parts, grouped by bag (document order), then minifig / extra parts
     const groups = [];
     S.slides.forEach((s, n) => {
-      if (s.t !== "step" || !s.parts.length) return;
+      if (s.t !== "step" || !s.parts.length || s.rep) return;   // repeats on another colour path count once
       let g = groups[groups.length - 1];
       if (!g || g.key !== s.bag) groups.push(g = { key: s.bag, rows: [] });
       g.rows.push({ id: `s${n}`, n, s, parts: s.parts });
@@ -473,8 +522,11 @@
         <input type="search" id="q" placeholder="Find a part (name, colour, ID)…" size="30">
         <label><input type="checkbox" id="hide" ${hideDone ? "checked" : ""}> Hide ticked</label>
         <button id="expand">Expand all</button><button id="collapse">Collapse all</button>
+        <label class="small">Step pictures <input type="range" id="fstep" min="160" max="900" step="20" value="${size.step}"></label>
+        <label class="small">Part pictures <input type="range" id="fpart" min="32" max="200" step="8" value="${size.part}"></label>
         <span class="grow"></span>
         <span id="tot" class="small"></span><div class="progress"><i id="bar"></i></div>
+        ${lookHtml()}
         <button id="print">Print</button><button id="reset">Clear ticks</button>
       </div>
       <div id="list"></div>`;
@@ -520,6 +572,9 @@
       store.set("full-open", open);
     }, true);
     document.getElementById("q").oninput = (ev) => { q = ev.target.value.trim().toLowerCase(); render(); };
+    for (const [id, k] of [["fstep", "step"], ["fpart", "part"]]) {
+      document.getElementById(id).oninput = (ev) => { size[k] = +ev.target.value; prefs.set(`full-${k}`, size[k]); applySize(); };
+    }
     document.getElementById("hide").onchange = (ev) => { hideDone = ev.target.checked; store.set("full-hide", hideDone); render(); };
     const setAll = (v) => { groups.forEach((g) => { open[g.key] = v; }); store.set("full-open", open); render(); };
     document.getElementById("expand").onclick = () => setAll(true);
@@ -635,10 +690,7 @@
         <button id="expand">Expand all</button><button id="collapse">Collapse all</button>
         <span class="grow"></span>
         <label class="small">Picture size <input type="range" id="psize" min="100" max="320" step="10" value="${look.size}"></label>
-        <span class="bgpick small">Background ${BGS.map((c) =>
-          c === "transparent" ? `<button class="bgsw none" data-bg="${c}" title="None: the page's own colour"></button>`
-            : `<button class="bgsw" data-bg="${c}" style="background:${c}" title="${c}"></button>`).join("")}
-          <input type="color" id="pbg" value="${look.bg === "transparent" ? "#e8eaed" : look.bg}" title="Any colour"></span>
+        ${lookHtml()}
         <button id="print">Print</button><button id="reset" title="Forget every piece found and start again">Start over</button>
       </div>
       <p class="muted small no-print" id="help">Sorting a pile back into bags for the next builder: find each piece, then tap the bag button once they're all in that bag,
@@ -843,12 +895,14 @@
         : `<p class="empty">${hideDone && !q ? (cur ? "This pile is sorted. 🎉" : "Everything is sorted. 🎉") : "No parts match."}</p>`);
     }
     function groupBar() {
-      for (const b of $("by").querySelectorAll("button")) b.classList.toggle("on", b.dataset.d === order[0]);
+      for (const b of $("by").querySelectorAll("button")) {
+        b.classList.toggle("on", b.dataset.d === order[0]);
+        b.setAttribute("aria-pressed", b.dataset.d === order[0]);
+      }
       const [x, y] = order.slice(1), opts = [[x, y], [y, x]].map((o) => [order[0], ...o].join(","));
       $("then").innerHTML = opts.map((o) => `<option value="${o}">${esc(PLANS[o].split(" → ").slice(1).join(" → "))}${
         o === rec.order.join(",") ? " (recommended)" : ""}</option>`).join("");
       $("then").value = order.join(",");
-      for (const b of document.querySelectorAll(".bgsw")) b.classList.toggle("on", b.dataset.bg === look.bg);
     }
     const render = () => { groupBar(); tiles(); chips(); wizard(); list(); };
 
@@ -886,9 +940,6 @@
     $("expand").onclick = () => setAll(true);
     $("collapse").onclick = () => setAll(false);
     $("psize").oninput = (ev) => { look.size = +ev.target.value; prefs.set("rb-size", look.size); applyLook(); };
-    const setBg = (c) => { look.bg = c; prefs.set("rb-bg2", c); if (c !== "transparent") $("pbg").value = c; applyLook(); groupBar(); };
-    $("pbg").oninput = (ev) => setBg(ev.target.value);
-    document.querySelector(".bgpick").onclick = (ev) => { const s = ev.target.closest(".bgsw"); if (s) setBg(s.dataset.bg); };
     $("wiz").addEventListener("click", (ev) => {
       const t = ev.target.closest("[data-step],[data-o],#wizexit");
       if (!t) return;

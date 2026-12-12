@@ -39,6 +39,8 @@
     });
     sync();
     colourCards();
+    carousels();
+    figFilter();
     document.addEventListener("change", (ev) => {
       if (!ev.target.classList || !ev.target.classList.contains("theme-pick")) return;
       set(ev.target.value);
@@ -84,5 +86,45 @@
     });
     document.addEventListener("click", hide);
     window.addEventListener("scroll", hide, { passive: true });
+  }
+
+  /* picture carousels (set pages): a scroll-snapping row, so swiping works by itself; the arrows,
+     dots and ← → keys move one picture */
+  function carousels() {
+    document.querySelectorAll(".carousel").forEach((car) => {
+      const track = car.querySelector(".car-track"), pics = [...track.children];
+      const dots = [...car.querySelectorAll(".car-dots button")];
+      if (pics.length < 2) return;
+      const cur = () => Math.round(track.scrollLeft / track.clientWidth);
+      const go = (i) => track.scrollTo({ left: ((i + pics.length) % pics.length) * track.clientWidth, behavior: "smooth" });
+      const mark = () => { const i = cur(); dots.forEach((d, j) => d.classList.toggle("on", j === i)); };
+      car.querySelector(".prev").onclick = () => go(cur() - 1);
+      car.querySelector(".next").onclick = () => go(cur() + 1);
+      dots.forEach((d, j) => { d.onclick = () => go(j); });
+      track.addEventListener("scroll", () => requestAnimationFrame(mark), { passive: true });
+      car.tabIndex = 0;
+      car.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowLeft") { go(cur() - 1); ev.preventDefault(); }
+        if (ev.key === "ArrowRight") { go(cur() + 1); ev.preventDefault(); }
+      });
+      mark();
+    });
+  }
+
+  // the home page's minifigure grid: type to narrow it down (name, set number or name, theme)
+  function figFilter() {
+    const box = document.querySelector(".fig-filter");
+    if (!box) return;
+    const figs = [...document.querySelectorAll(".allfigs figure")], none = document.querySelector(".fig-none");
+    box.addEventListener("input", () => {
+      const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      for (const f of figs) {
+        const ok = words.every((w) => f.dataset.q.includes(w));
+        f.hidden = !ok;
+        shown += ok;
+      }
+      none.hidden = shown > 0;
+    });
   }
 })();

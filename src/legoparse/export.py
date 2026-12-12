@@ -87,18 +87,19 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
     used = defaultdict(int)
 
     def bag_node(st):
-        key = st.bag
+        key = tuple(st.bags) or st.bag      # 21329: bags 3+4 (red guitar) and 3+5 (black) are separate
         if key not in bags:
             bags[key] = {"bag": st.bag, "bags": st.bags, "book": st.book, "pdf": st.page.book, "start_page": st.page.number,
                          "loose_parts": [], "steps": []}
         return bags[key]
 
-    def add_pieces(bag, page, step_label, sub, items_qty, img, book):
+    def add_pieces(bag, page, step_label, sub, items_qty, img, book, group=None):
         for eid, qty, conf in items_qty:
             pf = part_fields(eid)
             for i in range(1, qty + 1):
                 pieces.append({
-                    "n": len(pieces) + 1, "done": False, "bag": bag, "book": book,
+                    "n": len(pieces) + 1, "done": False, "bag": bag, "bags": group or ([bag] if bag else []),
+                    "book": book,
                     "instruction_page": page.number if page else None,
                     "step": step_label, "sub_step": sub, "piece": f"{i} of {qty}",
                     "element_id": eid, **pf,
@@ -124,7 +125,7 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
                                             "match_confidence": it.confidence})
                 if it.counted:
                     add_pieces(st.bag, st.page, "Bag start", None,
-                               [(it.element_id, it.counted, it.confidence)], None, st.book)
+                               [(it.element_id, it.counted, it.confidence)], None, st.book, st.bags)
                     used[it.element_id] += it.counted
             continue
         if st.kind == "sub":  # sub-steps without a main step (rare)
@@ -132,6 +133,9 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
         snode = {"step": st.num, "book": st.book, "pdf": st.page.book, "page": st.page.number,
                  "image": step_image(st), "multiplier": st.multiplier,
                  "parts": [], "sub_steps": []}
+        if st.repeat_of is not None:   # same as a step of the first colour path: shown, counted there
+            snode["repeat_of"] = {"step": st.repeat_of.num, "page": st.repeat_of.page.number}
+        counts = st.repeat_of is None
         for sub in st.subs:
             if not sub.items:
                 continue
@@ -141,15 +145,19 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
                                        "multiplier": sub.multiplier,
                                        "parts": [{"element_id": e, "qty": q, "match_confidence": c}
                                                  for e, q, c in parts]})
-            add_pieces(st.bag, sub.page, st.num, sub.num, parts, img, st.book)
+            if not counts:
+                continue
+            add_pieces(st.bag, sub.page, st.num, sub.num, parts, img, st.book, st.bags)
             for e, q, _ in parts:
                 used[e] += q
         parts = unit_parts(st)
         snode["parts"] = [{"element_id": e, "qty": q, "match_confidence": c} for e, q, c in parts]
-        add_pieces(st.bag, st.page, st.num, None, parts, snode["image"], st.book)
+        node["steps"].append(snode)
+        if not counts:
+            continue
+        add_pieces(st.bag, st.page, st.num, None, parts, snode["image"], st.book, st.bags)
         for e, q, _ in parts:
             used[e] += q
-        node["steps"].append(snode)
 
     # index parts without a step callout (minifigure parts, etc.): no bag known
     extras = []

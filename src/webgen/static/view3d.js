@@ -55,7 +55,7 @@
 
   const to4 = (m) => new Float32Array([m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1]);
   const VIEWS = {   // [tilt about x, turn about y]; LDraw's front faces the camera at [0, 0]
-    home: [0.42, -0.65], front: [0, 0], back: [0, Math.PI], left: [0, Math.PI / 2], right: [0, -Math.PI / 2],
+    home: [0.42, 2 * Math.PI - 0.65], front: [0, 0], back: [0, Math.PI], left: [0, Math.PI / 2], right: [0, -Math.PI / 2],
     top: [Math.PI / 2, 0], bottom: [-Math.PI / 2, 0],
   };
   const TAU = Math.PI * 2, HALF = Math.PI / 2;

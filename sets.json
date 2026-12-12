@@ -134,6 +134,32 @@
     ]
   },
   {
+    "number": "21329",
+    "name": "Fender Stratocaster",
+    "theme": "Ideas",
+    "year": 2021,
+    "pieces": 1074,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6390709.pdf",
+        "size": 53757229
+      }
+    ]
+  },
+  {
+    "number": "21333",
+    "name": "Vincent van Gogh - The Starry Night",
+    "theme": "Ideas",
+    "year": 2022,
+    "pieces": 2316,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6590130.pdf",
+        "size": 105705852
+      }
+    ]
+  },
+  {
     "number": "31172",
     "name": "Record Player with Flowers",
     "theme": "Creator",
@@ -164,6 +190,19 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6405967.pdf",
         "size": 22951448
+      }
+    ]
+  },
+  {
+    "number": "40601",
+    "name": "Majisto’s Magical Workshop",
+    "theme": "Other",
+    "year": 2023,
+    "pieces": 365,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6480393.pdf",
+        "size": 29508949
       }
     ]
   },
@@ -458,6 +497,19 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6142013.pdf",
         "size": 72404600
+      }
+    ]
+  },
+  {
+    "number": "75255",
+    "name": "Yoda",
+    "theme": "Star Wars",
+    "year": 2019,
+    "pieces": 1771,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6298524.pdf",
+        "size": 62569379
       }
     ]
   },

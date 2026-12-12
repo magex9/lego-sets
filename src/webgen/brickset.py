@@ -18,6 +18,9 @@ from pathlib import Path
 
 SET_URL = "https://brickset.com/sets/{set}"
 DESC_URL = "https://brickset.com/ajax/sets/description?setID={id}"
+ALT_URL = "https://brickset.com/ajax/sets/altImages?setID={id}"
+MAIN_IMG = "https://images.brickset.com/sets/images/{set}.jpg"
+GALLERY_MAX = 10     # pictures per set in the set page's carousel
 UA = {"User-Agent": "Mozilla/5.0 (compatible; legoset-site)"}
 SPECS = ("Theme", "Subtheme", "Year released", "Launch/exit", "Age range", "Pieces", "Minifigs",
          "Model size", "Designer", "RRP", "Availability")
@@ -89,6 +92,23 @@ def parse_specs(page: str) -> dict[str, str]:
     return specs
 
 
+def image_urls(set_num: str, alt_html: str) -> list[str]:
+    """Pictures for the carousel, box first: LEGO's own images on Brickset are <set>_alt<N>.jpg and
+    alt1 is the front of the box; then Brickset's main picture (usually the model), then alt2, alt3...
+    A set without LEGO's images (older ones): the main picture, then pictures people uploaded."""
+    found = []
+    for u in re.findall(r'href="(https://images\.brickset\.com/sets/AdditionalImages/[^"]+\.jpg)"', alt_html):
+        if u not in found:
+            found.append(u)
+    base = set_num.split("-")[0]
+    alt = {int(m.group(1)): u for u in found if (m := re.search(rf"/{re.escape(base)}_alt(\d+)\.jpg$", u))}
+    main = MAIN_IMG.format(set=set_num)
+    if alt:
+        nums = sorted(alt)
+        return ([alt[nums[0]], main] + [alt[n] for n in nums[1:]])[:GALLERY_MAX]
+    return ([main] + found)[:GALLERY_MAX]
+
+
 class Brickset:
     def __init__(self, data_dir: Path, log):
         self.dir = data_dir / "brickset"
@@ -116,6 +136,7 @@ class Brickset:
                 data = {"url": url, "specs": specs, "description": ""}
                 if m := re.search(r"/ajax/sets/description\?setID=(\d+)", page):
                     data["description"] = clean_html(_get(DESC_URL.format(id=m.group(1)), referer=url))
+                data["images"] = self._images(set_num, page, url)
         except Exception as e:
             if getattr(e, "code", None) != 404:
                 self.log(f"could not read Brickset ({e}); set descriptions skipped")
@@ -124,3 +145,41 @@ class Brickset:
             data = {}
         path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         return data
+
+    def _images(self, set_num: str, page: str, url: str) -> list[str]:
+        m = re.search(r"/ajax/sets/altImages\?setID=(\d+)", page)
+        alt = _get(ALT_URL.format(id=m.group(1)), referer=url) if m else ""
+        return image_urls(set_num, alt)
+
+    def gallery(self, set_num: str) -> list[Path]:
+        """The set's pictures (box front first), downloaded once into data/brickset/images/<set>/."""
+        data = self.info(set_num)
+        if not data:
+            return []
+        path = self.dir / f"{set_num}.json"
+        if "images" not in data and not self.offline:      # cached before pictures were kept
+            try:
+                url = data.get("url") or SET_URL.format(set=set_num)
+                data["images"] = self._images(set_num, _get(url), url)
+                path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            except Exception as e:
+                self.log(f"could not read Brickset's pictures for {set_num} ({e})")
+                return []
+        folder = self.dir / "images" / set_num
+        out = []
+        for u in data.get("images") or []:
+            dest = folder / u.rsplit("/", 1)[-1]
+            if not dest.exists() and not self.offline:
+                try:
+                    time.sleep(0.3)
+                    with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60) as r:
+                        body = r.read()
+                    if len(body) > 2000:                     # not a placeholder
+                        folder.mkdir(parents=True, exist_ok=True)
+                        dest.write_bytes(body)
+                except Exception as e:
+                    if getattr(e, "code", None) not in (403, 404):
+                        self.log(f"could not download {u} ({e})")
+            if dest.exists():
+                out.append(dest)
+        return out

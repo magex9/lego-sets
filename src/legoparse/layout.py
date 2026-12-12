@@ -39,6 +39,7 @@ class Step:
     subs: list = field(default_factory=list)   # for main steps
     multiplier: int = 1                         # applied multiplier (resolved later)
     mult_candidate: int = 1                     # big \"Nx\" seen for this build unit
+    mult_nested: int = 1   # product of every "Nx" around it (a sub-build inside a sub-build); match.py tries it too
     counts: bool = True    # False for "+ loose parts" previews on bag pages (also shown in steps)
     extra_pages: list = field(default_factory=list)
     bags: list = field(default_factory=list)    # every bag opened together for this step: [3, 4]
@@ -212,6 +213,7 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
                    for pg in pages if not is_index_page(pg, prof) for s in pg.spans)
     last_main: Step | None = None
     pending_subs: list[Step] = []
+    sub_starts: list[int] = []   # where each still-open sub-build starts in pending_subs (numbering restarts)
 
     for pg in pages:
         if is_index_page(pg, prof):
@@ -294,6 +296,9 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
             its = owner.get(id(a), [])
             if a.kind == "sub":
                 st = Step("sub", a.num, bag, book, pg, a, its)
+                if not pending_subs or (a.num is not None and pending_subs[-1].num is not None
+                                        and a.num <= pending_subs[-1].num):
+                    sub_starts.append(len(pending_subs))   # "1" again: a new (maybe nested) sub-build
                 pending_subs.append(st)
                 continue
             # main step
@@ -302,13 +307,13 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
                 last_main.items += its
                 last_main.extra_pages.append(pg)
                 last_main.subs += [s for s in pending_subs]
-                pending_subs = []
+                pending_subs, sub_starts = [], []
                 continue
             if last_main and a.num < last_main.num and a.num <= 1:
                 book += 1
             st = Step("step", a.num, bag, book, pg, a, its)
             st.subs = pending_subs
-            pending_subs = []
+            pending_subs, sub_starts = [], []
             steps.append(st)
             last_main = st
 
@@ -325,9 +330,14 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
                 end = page_mains[-1] if page_mains else last_main
                 events.append(MultEvent(n, end, pg))
                 continue
+            # the sub-build this marker closes: from where its numbering started; with none open, every
+            # sub-step since the main step (an outer build around inner ones already closed)
+            if sub_group and sub_starts:
+                sub_group = [s for s in pending_subs[sub_starts.pop():] if s.items] or sub_group
             target = sub_group or ([s for s in last_main.subs if s.items] if last_main else [])
             for st in target:
                 st.mult_candidate = max(st.mult_candidate, n)
+                st.mult_nested *= n
 
         # regions: per column, from this anchor's callout top to the next anchor's top
         assign_regions(pg, anchors, owner, split, prof)

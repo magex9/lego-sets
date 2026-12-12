@@ -52,16 +52,15 @@
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]);
     return o;
   };
-  function tidy(m) {   // keep it a rotation after many small turns
-    const x = norm(m.slice(0, 3)), y0 = m.slice(3, 6), y = norm(sub(y0, x.map((v) => v * dot(x, y0)))), z = cross(x, y);
-    return [...x, ...y, ...z];
-  }
+
   const to4 = (m) => new Float32Array([m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1]);
   const VIEWS = {   // [tilt about x, turn about y]; LDraw's front faces the camera at [0, 0]
     home: [0.42, -0.65], front: [0, 0], back: [0, Math.PI], left: [0, Math.PI / 2], right: [0, -Math.PI / 2],
     top: [Math.PI / 2, 0], bottom: [-Math.PI / 2, 0],
   };
-  const viewRot = (v) => mul3(rot("x", VIEWS[v][0]), rot("y", VIEWS[v][1]));
+  const TAU = Math.PI * 2, HALF = Math.PI / 2;
+  const wrap = (a) => ((a % TAU) + TAU) % TAU;
+  const clampTilt = (a) => Math.max(-HALF, Math.min(HALF, a));
 
   // ------------------------------------------------------------ shaders
   const VS = `#version 300 es
@@ -187,7 +186,27 @@
     root.innerHTML = `
       <div class="v3-stage"><canvas></canvas>
         <p class="v3-msg muted"></p>
-        <p class="v3-hint">Drag to turn · scroll or pinch to zoom · <b>Shift-drag</b> (or right-drag) moves the light · double-click resets</p>
+        <p class="v3-hint">Drag to turn · <b>Ctrl-drag</b>, middle-drag or two fingers to move · scroll or pinch to zoom ·
+          <b>Shift-drag</b> (or right-drag) moves the light · double-click resets</p>
+        <!-- gauges: turn dial, tilt and zoom slides, pan arrows -->
+        <div class="g g-turn" title="Turn: drag round the dial"><svg viewBox="-50 -50 100 100">
+          <circle r="44" class="g-ring"/>${Array.from({ length: 24 }, (_, i) =>
+            `<line class="g-tick${i % 6 ? "" : " big"}" x1="0" y1="${i % 6 ? -38 : -34}" x2="0" y2="-44" transform="rotate(${i * 15})"/>`).join("")}
+          <g class="g-knob"><line x1="0" y1="0" x2="0" y2="-36"/><circle cy="-36" r="6"/></g><circle r="4" class="g-hub"/></svg>
+          <span class="g-label">Turn <b class="g-turn-v"></b></span></div>
+        <div class="g g-slide g-tilt" title="Tilt: up to look at the top, down to look underneath">
+          <span class="g-end">Top</span><div class="g-track"><i class="g-thumb"></i><i class="g-mid"></i></div><span class="g-end">Under</span>
+          <span class="g-label">Tilt <b class="g-tilt-v"></b></span></div>
+        <div class="g g-slide g-zoom" title="Zoom">
+          <button class="g-btn" data-zoom="1" aria-label="Zoom in">+</button><div class="g-track"><i class="g-thumb"></i></div>
+          <button class="g-btn" data-zoom="-1" aria-label="Zoom out">−</button>
+          <span class="g-label"><b class="g-zoom-v"></b></span></div>
+        <div class="g g-pan" title="Move the part (hold an arrow)">
+          <button class="g-btn" data-pan="0,1" aria-label="Move up">▲</button>
+          <button class="g-btn" data-pan="-1,0" aria-label="Move left">◀</button>
+          <button class="g-btn g-centre" data-pan="0,0" title="Centre it again" aria-label="Centre">⌖</button>
+          <button class="g-btn" data-pan="1,0" aria-label="Move right">▶</button>
+          <button class="g-btn" data-pan="0,-1" aria-label="Move down">▼</button></div>
       </div>
       <div class="v3-controls">
         <div class="v3-pad" title="Drag the sun: the middle is light from where you stand, the dashed ring is from the side, beyond it from behind">
@@ -240,7 +259,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     const st = {
-      R: viewRot("home"), zoom: 1, mesh: null, main: [0.6, 0.6, 0.6], trans: false, spin: prefs.get("spin", false),
+      yaw: VIEWS.home[1], pitch: VIEWS.home[0], zoom: 1, pan: [0, 0], mesh: null, main: [0.6, 0.6, 0.6], trans: false, spin: prefs.get("spin", false),
       light: prefs.get("light", [-0.2, 0.26]),          // where the sun sits on the pad, -1..1
       power: prefs.get("power", 120), fill: prefs.get("fill", 35),
       shadows: prefs.get("shadows", true), edges: prefs.get("edges", false), dirty: true, running: false,
@@ -289,10 +308,12 @@
       const fov = 30 * Math.PI / 180, asp = w / h;
       const fit = 1.08 / Math.sin(fov / 2) / Math.min(1, asp), dist = fit / st.zoom;
       const cam = [0, 0, dist];
-      const VP = mul(perspective(fov, asp, Math.max(0.05, dist - 1.2), dist + 1.2), lookAt(cam, [0, 0, 0], [0, 1, 0]));
+      const T = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, st.pan[0], st.pan[1], 0, 1]);   // moved on screen
+      const VP = mul(mul(perspective(fov, asp, Math.max(0.05, dist - 1.2), dist + 1.2), T), lookAt(cam, [0, 0, 0], [0, 1, 0]));
+      st.unitPx = h / dpr / 2 / (Math.tan(fov / 2) * dist);   // screen px per unit at the part's centre, for panning
       const L = lightDir(), up = Math.abs(L[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
       const LVP = mul(ortho(1.02, 0.5, 3.5), lookAt(L.map((v) => v * 2), [0, 0, 0], up));
-      const R4 = to4(st.R);
+      const R4 = to4(mul3(rot("x", st.pitch), rot("y", st.yaw)));   // turntable: turn about its up, then tilt
       gl.enable(gl.DEPTH_TEST);
       gl.bindVertexArray(buffers.vao);
       if (st.shadows) {
@@ -349,11 +370,11 @@
       if (!root.getClientRects().length) { st.running = false; return; }   // dialog closed: rests till shown again
       if (st.spin) {
         const dt = last ? Math.min(t - last, 100) : 16;
-        st.R = tidy(mul3(rot("y", dt * 0.0006), st.R));
+        st.yaw = wrap(st.yaw + dt * 0.0006);
         st.dirty = true;
       }
       last = t;
-      if (st.dirty) draw();
+      if (st.dirty) { draw(); gauges(); }
       requestAnimationFrame(frame);
     }
     const kick = () => { st.dirty = true; if (!st.running) { st.running = true; last = 0; requestAnimationFrame(frame); } };
@@ -396,8 +417,8 @@
     q(".v3-views").addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-view]");
       if (!b) return;
-      st.R = viewRot(b.dataset.view);
-      if (b.dataset.view === "home") st.zoom = 1;
+      [st.pitch, st.yaw] = VIEWS[b.dataset.view];
+      if (b.dataset.view === "home") { st.zoom = 1; st.pan = [0, 0]; }
       if (b.dataset.view !== "home") stopSpin();
       kick();
     });
@@ -409,7 +430,8 @@
     canvas.addEventListener("pointerdown", (ev) => {
       canvas.setPointerCapture(ev.pointerId);
       root.classList.add("used");                       // the hint has done its job
-      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, light: ev.shiftKey || ev.button === 2 });
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, light: ev.shiftKey || ev.button === 2,
+        pan: ev.ctrlKey || ev.metaKey || ev.altKey || ev.button === 1 });
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
       ev.preventDefault();
     });
@@ -419,14 +441,18 @@
       if (pts.size === 2) {
         const o = [...pts.entries()].find(([k]) => k !== ev.pointerId)[1];
         const d = Math.hypot(ev.clientX - o.x, ev.clientY - o.y);
-        if (pinch) st.zoom = Math.min(5, Math.max(0.5, st.zoom * d / pinch));
+        if (pinch) setZoom(st.zoom * d / pinch);
         pinch = d;
+        panBy((ev.clientX - p.x) / 2, (ev.clientY - p.y) / 2);   // the pair's midpoint moves half as far
       } else if (p.light) {
         const b = canvas.getBoundingClientRect(), s = Math.min(b.width, b.height) / 2;
         setLight((ev.clientX - b.left - b.width / 2) / s, -(ev.clientY - b.top - b.height / 2) / s);
+      } else if (p.pan) {
+        panBy(ev.clientX - p.x, ev.clientY - p.y);
       } else {
         const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
-        st.R = tidy(mul3(mul3(rot("y", dx * 0.01), rot("x", dy * 0.01)), st.R));
+        st.yaw = wrap(st.yaw + dx * 0.01);
+        st.pitch = clampTilt(st.pitch + dy * 0.01);
         if (dx || dy) stopSpin();
       }
       p.x = ev.clientX; p.y = ev.clientY;
@@ -437,10 +463,63 @@
     canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("wheel", (ev) => {
       ev.preventDefault();
-      st.zoom = Math.min(5, Math.max(0.5, st.zoom * Math.exp(-ev.deltaY * 0.0015)));
-      kick();
+      setZoom(st.zoom * Math.exp(-ev.deltaY * 0.0015));
     }, { passive: false });
-    canvas.addEventListener("dblclick", () => { st.R = viewRot("home"); st.zoom = 1; kick(); });
+    canvas.addEventListener("dblclick", () => { [st.pitch, st.yaw] = VIEWS.home; st.zoom = 1; st.pan = [0, 0]; kick(); });
+
+    // ---------------- gauges on the picture
+    const ZMIN = 0.5, ZMAX = 6;
+    function setZoom(z) { st.zoom = Math.min(ZMAX, Math.max(ZMIN, z)); kick(); }
+    function panBy(dx, dy) {          // screen px -> clip space shift (the part follows the pointer)
+      const b = canvas.getBoundingClientRect();
+      st.pan = [st.pan[0] + dx * 2 / b.width, st.pan[1] - dy * 2 / b.height].map((v) => Math.max(-1.5, Math.min(1.5, v)));
+      kick();
+    }
+    const deg = (a) => `${Math.round(a * 180 / Math.PI)}°`;
+    function gauges() {
+      q(".g-knob").setAttribute("transform", `rotate(${st.yaw * 180 / Math.PI})`);
+      q(".g-turn-v").textContent = deg(st.yaw);
+      q(".g-tilt .g-thumb").style.top = `${50 - st.pitch / HALF * 50}%`;
+      q(".g-tilt-v").textContent = deg(st.pitch);
+      q(".g-zoom .g-thumb").style.top = `${100 - Math.log(st.zoom / ZMIN) / Math.log(ZMAX / ZMIN) * 100}%`;
+      q(".g-zoom-v").textContent = `${Math.round(st.zoom * 100)}%`;
+      q(".g-centre").disabled = !st.pan[0] && !st.pan[1];
+    }
+    // drag on a gauge: pointer capture, value from the pointer position
+    function dragOn(el, at) {
+      el.addEventListener("pointerdown", (ev) => {
+        if (ev.target.closest("button")) return;
+        el.setPointerCapture(ev.pointerId); at(ev); stopSpin(); ev.preventDefault();
+        root.classList.add("used");
+      });
+      el.addEventListener("pointermove", (ev) => { if (el.hasPointerCapture(ev.pointerId)) at(ev); });
+    }
+    dragOn(q(".g-turn svg"), (ev) => {
+      const b = ev.currentTarget.getBoundingClientRect();
+      st.yaw = wrap(Math.atan2(ev.clientX - b.left - b.width / 2, -(ev.clientY - b.top - b.height / 2)));
+      kick();
+    });
+    const along = (ev, track) => { const b = track.getBoundingClientRect(); return Math.max(0, Math.min(1, (ev.clientY - b.top) / b.height)); };
+    const tiltTrack = q(".g-tilt .g-track"), zoomTrack = q(".g-zoom .g-track");
+    dragOn(tiltTrack, (ev) => { st.pitch = (0.5 - along(ev, tiltTrack)) * 2 * HALF; kick(); });
+    dragOn(zoomTrack, (ev) => setZoom(ZMIN * Math.pow(ZMAX / ZMIN, 1 - along(ev, zoomTrack))));
+    // buttons: zoom steps; pan arrows repeat while held
+    let holdTimer = null;
+    const stopHold = () => { clearInterval(holdTimer); holdTimer = null; };
+    root.addEventListener("pointerdown", (ev) => {
+      const b = ev.target.closest("[data-zoom], [data-pan]");
+      if (!b) return;
+      ev.preventDefault();
+      root.classList.add("used");
+      if (b.dataset.zoom) { setZoom(st.zoom * (+b.dataset.zoom > 0 ? 1.25 : 0.8)); return; }
+      const [x, y] = b.dataset.pan.split(",").map(Number);
+      if (!x && !y) { st.pan = [0, 0]; kick(); return; }
+      const step = () => panBy(x * 8, -y * 8);   // the part moves the way the arrow points
+      step();
+      stopHold();
+      holdTimer = setInterval(step, 40);
+    });
+    for (const t of ["pointerup", "pointercancel", "pointerleave"]) root.addEventListener(t, stopHold);
     placeSun();
 
     let token = 0;

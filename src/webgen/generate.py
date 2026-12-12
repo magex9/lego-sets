@@ -19,6 +19,7 @@ import pymupdf
 from . import sorting
 from .brickset import Brickset
 from .ldraw import LDraw, candidates, extent
+from . import clearbg
 
 STATIC = Path(__file__).parent / "static"
 SECTIONS = [
@@ -106,17 +107,37 @@ def index_size(path: Path) -> list[float] | None:
     return [round(w * 72 / INDEX_DPI - 2, 1), round(h * 72 / INDEX_DPI - 2, 1)]
 
 
-def collect_part_images(out_dir: Path, js: dict, rb) -> dict[str, str]:
-    """Sharp part pictures from Rebrickable, copied into sets/<n>/parts/ (element ID -> path)."""
-    found = rb.part_images(sorted(js["parts"]))
-    dest = out_dir / "parts"
+def is_light(hex_colour: str | None) -> bool:
+    """White and very pale parts: their pictures keep the white background (it can't be told from them)."""
+    h = (hex_colour or "").lstrip("#")
+    if len(h) != 6:
+        return False
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.299 * r + 0.587 * g + 0.114 * b > 205
+
+
+def copy_pictures(found: dict, dest: Path, colour_of, rb) -> dict[str, str]:
+    """Copy part pictures into dest with the white background made see-through (clearbg). key -> path."""
     if dest.exists():
         shutil.rmtree(dest)
     if found:
-        dest.mkdir()
-    for src in found.values():
-        shutil.copy2(src, dest / src.name)
-    return {eid: f"parts/{src.name}" for eid, src in found.items()}
+        dest.mkdir(parents=True)
+    cache = rb.dir / "parts-clear"
+    out = {}
+    for key, src in found.items():
+        pic = clearbg.clear(src, cache, is_light(colour_of(key)))
+        shutil.copy2(pic, dest / pic.name)
+        out[key] = f"parts/{pic.name}"
+    return out
+
+
+def collect_part_images(out_dir: Path, js: dict, rb) -> dict[str, str]:
+    """Sharp part pictures from Rebrickable, copied into sets/<n>/parts/ (element ID -> path)."""
+    found = rb.part_images(sorted(js["parts"]))
+    def colour_of(eid):
+        d = js["parts"][eid]
+        return rb.colour_hex(d.get("bricklink_colour")) or rb.colour_hex(d.get("lego_colour"))
+    return copy_pictures(found, out_dir / "parts", colour_of, rb)
 
 
 def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb,
@@ -293,13 +314,8 @@ def legacy_data(num: str, info: dict, figs: list[dict], pdfs: list[Path], rb, ou
     for key in parts:
         if key not in found and (src := rb.image_from(key, pics[key])):
             found[key] = src
-    dest = out / "parts"
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True)
-    for key, src in found.items():
-        shutil.copy2(src, dest / src.name)
-        parts[key]["hi"] = f"parts/{src.name}"
+    for key, path in copy_pictures(found, out / "parts", lambda k: colours.get(parts[k]["c"]), rb).items():
+        parts[key]["hi"] = path
 
     labels = {"main": "All pieces", "minifig": "Minifigure parts", "extra": "Spare pieces"}
     bags = [{"key": g, "label": labels[g], "pieces": sum(groups[g].values()),

@@ -171,13 +171,14 @@ class Matcher:
         for _ in range(2):
             changed = False
             for u in cands:
+                # off, the biggest marker, or (sub-build inside a sub-build) all of them multiplied
                 old = u.multiplier
-                u.multiplier = 1 if old > 1 else u.mult_candidate
-                sc, asg, e2 = solve()
-                if sc < best - 1e-9:
-                    best, assign, err, changed = sc, asg, e2, True
-                else:
-                    u.multiplier = old
+                for m in sorted({1, u.mult_candidate, u.mult_nested} - {old}):
+                    u.multiplier = m
+                    sc, asg, e2 = solve()
+                    if sc < best - 1e-9:
+                        best, assign, err, changed, old = sc, asg, e2, True, m
+                u.multiplier = old
             if not changed:
                 break
         # Big "Nx" on a main-step page: the last k main steps are built N times. Try every k

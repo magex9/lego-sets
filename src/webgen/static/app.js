@@ -45,15 +45,17 @@
   const colourOrder = (a, b) => (part(a).c || "~").localeCompare(part(b).c || "~") || part(a).n.localeCompare(part(b).n);
 
   // how the pictures look: size (slider) and background, the same on every set
-  const BGS = ["#e8eaed", "#ffffff", "#f3ead7", "#dde9f7", "#e3f1e0", "#f6e1ea", "#9aa0a6", "#2b2d30"];
-  const look = { size: prefs.get("rb-size", 160), bg: prefs.get("rb-bg", BGS[0]) };
+  // "transparent" (the default): no tile, the page's own colour shows behind the see-through pictures
+  const BGS = ["transparent", "#e8eaed", "#ffffff", "#f3ead7", "#dde9f7", "#e3f1e0", "#f6e1ea", "#9aa0a6", "#2b2d30"];
+  const look = { size: prefs.get("rb-size", 160), bg: prefs.get("rb-bg2", "transparent") };
   function applyLook() {
     const root = document.documentElement.style, h = look.bg.replace("#", "");
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
     root.setProperty("--rb-w", `${look.size}px`);
     root.setProperty("--rb-bg", look.bg);
-    // the pictures have white backgrounds: blended into a light colour they vanish; on a dark one they'd turn black
-    root.setProperty("--rb-blend", 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply");
+    // pictures of white parts (and the booklet's) keep a white background: blended into a light tile it
+    // vanishes; on a dark tile, or with no tile, it's left alone
+    root.setProperty("--rb-blend", look.bg === "transparent" || 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply");
   }
   applyLook();
 
@@ -365,7 +367,7 @@
           <label><input type="checkbox" id="o-names" ${opts.names ? "checked" : ""}> Names</label>
           <label><input type="checkbox" id="o-extras" ${opts.extras ? "checked" : ""}> Minifig &amp; extra parts</label>
           <label title="On paper they print at half this size">Picture size
-            <input type="range" id="o-pic" min="24" max="160" step="8" value="${opts.pic}" ${opts.pics ? "" : "disabled"}></label>
+            <input type="range" id="o-pic" min="24" max="320" step="8" value="${opts.pic}" ${opts.pics ? "" : "disabled"}></label>
           <label>Columns <select id="o-col">
             ${[[190, "Fewer"], [150, "Normal"], [125, "More"]].map(([v, t]) =>
               `<option value="${v}" ${opts.col === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -634,8 +636,9 @@
         <span class="grow"></span>
         <label class="small">Picture size <input type="range" id="psize" min="100" max="320" step="10" value="${look.size}"></label>
         <span class="bgpick small">Background ${BGS.map((c) =>
-          `<button class="bgsw" data-bg="${c}" style="background:${c}" title="${c}"></button>`).join("")}
-          <input type="color" id="pbg" value="${look.bg}" title="Any colour"></span>
+          c === "transparent" ? `<button class="bgsw none" data-bg="${c}" title="None: the page's own colour"></button>`
+            : `<button class="bgsw" data-bg="${c}" style="background:${c}" title="${c}"></button>`).join("")}
+          <input type="color" id="pbg" value="${look.bg === "transparent" ? "#e8eaed" : look.bg}" title="Any colour"></span>
         <button id="print">Print</button><button id="reset" title="Forget every piece found and start again">Start over</button>
       </div>
       <p class="muted small no-print" id="help">Sorting a pile back into bags for the next builder: find each piece, then tap the bag button once they're all in that bag,
@@ -883,7 +886,7 @@
     $("expand").onclick = () => setAll(true);
     $("collapse").onclick = () => setAll(false);
     $("psize").oninput = (ev) => { look.size = +ev.target.value; prefs.set("rb-size", look.size); applyLook(); };
-    const setBg = (c) => { look.bg = c; prefs.set("rb-bg", c); $("pbg").value = c; applyLook(); groupBar(); };
+    const setBg = (c) => { look.bg = c; prefs.set("rb-bg2", c); if (c !== "transparent") $("pbg").value = c; applyLook(); groupBar(); };
     $("pbg").oninput = (ev) => setBg(ev.target.value);
     document.querySelector(".bgpick").onclick = (ev) => { const s = ev.target.closest(".bgsw"); if (s) setBg(s.dataset.bg); };
     $("wiz").addEventListener("click", (ev) => {

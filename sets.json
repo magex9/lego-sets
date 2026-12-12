@@ -1,6 +1,10 @@
-{
-  "71040": {
+[
+  {
+    "number": "71040",
     "name": "The Disney Castle",
+    "theme": "Disney",
+    "year": 2016,
+    "pieces": 4080,
     "booklets": [
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6294332.pdf",
@@ -8,8 +12,12 @@
       }
     ]
   },
-  "75101": {
+  {
+    "number": "75101",
     "name": "First Order Special Forces TIE fighter",
+    "theme": "Star Wars",
+    "year": 2015,
+    "pieces": 517,
     "booklets": [
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6136399.pdf",
@@ -17,8 +25,12 @@
       }
     ]
   },
-  "75104": {
+  {
+    "number": "75104",
     "name": "Kylo Ren's Command Shuttle",
+    "theme": "Star Wars",
+    "year": 2015,
+    "pieces": 1005,
     "booklets": [
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6160349.pdf",
@@ -26,8 +38,12 @@
       }
     ]
   },
-  "75105": {
+  {
+    "number": "75105",
     "name": "Millennium Falcon",
+    "theme": "Star Wars",
+    "year": 2015,
+    "pieces": 1330,
     "booklets": [
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6142013.pdf",
@@ -35,4 +51,4 @@
       }
     ]
   }
-}
+]

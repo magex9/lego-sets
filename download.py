@@ -31,13 +31,32 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 NAME_RE = re.compile(r"^(\d{3,7})(?:[-_ ].*)?$")
 
 
+FIELDS = ("number", "name", "theme", "year", "pieces", "booklets")
+
+
 def load() -> dict:
-    return json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
+    """sets.json is a list of sets; returned keyed by set number."""
+    if not MANIFEST.exists():
+        return {}
+    data = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if isinstance(data, dict):  # older format: {"75104": {...}}
+        data = [{"number": k, **v} for k, v in data.items()]
+    return {str(x["number"]): x for x in data}
 
 
 def save(sets: dict) -> None:
-    ordered = dict(sorted(sets.items(), key=lambda kv: (len(kv[0]), kv[0])))
-    MANIFEST.write_text(json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    rows = sorted(sets.values(), key=lambda x: (len(x["number"]), x["number"]))
+    rows = [{k: x[k] for k in FIELDS if x.get(k) is not None} for x in rows]
+    MANIFEST.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def clean(text: str | None) -> str | None:
+    """'LEGO® Star Wars™' -> 'Star Wars'"""
+    if not text:
+        return None
+    text = re.sub(r"[™®©]", "", text)
+    text = re.sub(r"^\s*LEGO\s+", "", text, flags=re.I)
+    return re.sub(r"\s+", " ", text).strip() or None
 
 
 def lookup(num: str, locale: str) -> dict:
@@ -64,8 +83,13 @@ def lookup(num: str, locale: str) -> dict:
                     for b in product["buildingInstructions"]
                     if not b.get("isAdditionalInfoBooklet") and (b.get("pdf") or {}).get("pdfUrl")]
         if booklets:
-            name = re.sub(r"[™®©]", "", product.get("name") or "").strip() or None
-            return {"name": name, "booklets": booklets}
+            theme = product.get("theme") or {}
+            pieces = str(product.get("setPieceCount") or "")
+            return {"number": num, "name": clean(product.get("name")),
+                    "theme": clean(theme.get("themeName") if isinstance(theme, dict) else theme),
+                    "year": int(product["year"]) if str(product.get("year") or "").isdigit() else None,
+                    "pieces": int(pieces) if pieces.isdigit() else None,
+                    "booklets": booklets}
     raise RuntimeError("no instruction booklets listed")
 
 
@@ -112,11 +136,13 @@ def main(argv=None) -> int:
         print(f"not set numbers: {', '.join(bad)}", file=sys.stderr)
         return 2
 
-    # look up: newly requested sets, local PDFs not yet recorded, or everything with --refresh
-    todo = sorted(set(wanted) | (have - set(sets)) | (set(sets) if args.refresh else set()))
+    # look up: newly requested sets, local PDFs not yet recorded, sets without a theme yet,
+    # or everything with --refresh
+    incomplete = {n for n, x in sets.items() if not x.get("theme")}
+    todo = sorted(set(wanted) | (have - set(sets)) | incomplete | (set(sets) if args.refresh else set()))
     changed = False
     for num in todo:
-        if num in sets and not args.refresh:
+        if num in sets and not args.refresh and num not in incomplete:
             continue
         print(f"{num}: looking up on lego.com ...", flush=True)
         try:
@@ -126,7 +152,8 @@ def main(argv=None) -> int:
             continue
         sets[num] = info
         changed = True
-        print(f"  {info['name']}: {len(info['booklets'])} booklet(s)")
+        print(f"  {info['name']} ({info.get('theme') or 'no theme'}, {info.get('year') or '?'}): "
+              f"{len(info['booklets'])} booklet(s)")
     if changed and not args.dry_run:
         save(sets)
         print(f"updated {MANIFEST.name}")

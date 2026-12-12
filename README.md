@@ -5,7 +5,8 @@ Put a LEGO instruction booklet in `instructions/`, run `./build.sh`, and open `d
 On a fresh clone: `./download.py && ./build.sh`. The PDFs aren't in git (too big); `sets.json` points to them on lego.com.
 
 ```
-sets.json       which sets you have: each booklet's lego.com URL and size (committed instead of the PDFs)
+sets.json       the sets you have: number, name, theme, year, pieces and each booklet's lego.com URL
+                and size (committed instead of the PDFs). Name and theme are used on the site; edit them freely.
 download.py     downloads any booklet in sets.json that isn't in instructions/ yet
 deploy.sh       download + build + deploy to Firebase Hosting
 instructions/   the booklets, named by set number: 75104.pdf
@@ -34,7 +35,7 @@ The first run creates `.venv` and installs `requirements.txt`. Options:
 - `./build.sh --dpi 200`: sharper step images
 
 ## The site
-- `dist/index.html`: every set with its cover (page 1 of the first booklet), name, pieces, pages, bags and minifigures.
+- `dist/index.html`: every set, grouped by theme, with its cover (page 1 of the first booklet), name, pieces, pages, bags and minifigures.
 - `dist/sets/<n>/index.html`: set overview, with links to four sections:
   - **Instructions**: slideshow. The current step is shown large, with upcoming steps as thumbnails along the bottom.
     Use ← → or space to move, P to show the parts for the step, and swipe on a phone. Your place is remembered.

@@ -87,7 +87,10 @@ def main(argv=None) -> int:
         print("all sets up to date (use --force to re-parse)")
 
     print("\n== website")
-    build_site(dist, sets, Rebrickable(data, log), log)
+    manifest = {}
+    if (ROOT / "sets.json").exists():
+        manifest = {str(x["number"]): x for x in json.loads((ROOT / "sets.json").read_text(encoding="utf-8"))}
+    build_site(dist, sets, Rebrickable(data, log), log, manifest)
     print(f"\nopen {dist / 'index.html'}")
     return 0
 

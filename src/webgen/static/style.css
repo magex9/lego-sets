@@ -61,6 +61,12 @@ footer { padding: 30px 20px 40px; }
 .fig-more { font-size: .8rem; color: var(--muted); padding: 0 4px; }
 .fig-ph { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); }
 
+.theme-nav { margin-top: 12px; }
+.theme-nav .chip { text-decoration: none; }
+.theme { margin: 10px 0 34px; scroll-margin-top: 10px; }
+.theme-head { font-size: 1.35rem; margin: 0 0 12px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.theme-head .muted { font-size: .9rem; font-weight: 400; }
+
 /* ---------- set overview ---------- */
 .hero { display: grid; grid-template-columns: minmax(260px, 460px) 1fr; gap: 28px; align-items: start; margin: 10px 0 30px; }
 .hero-cover { width: 100%; border-radius: var(--radius); border: 1px solid var(--line); display: block; }

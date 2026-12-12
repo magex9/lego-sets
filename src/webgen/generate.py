@@ -7,6 +7,7 @@ Data is loaded with a <script> tag (not fetch) so the site also works opened fro
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from datetime import date
 from html import escape
@@ -172,16 +173,19 @@ def meta_line(d: dict) -> str:
     return " · ".join(e(b) for b in bits)
 
 
-def index_html(sets: list[dict]) -> str:
-    cards = []
-    for d in sets:
-        pre = f"sets/{d['num']}/"
-        figs_note = sum(f["qty"] for f in d["minifigs"] if not f.get("part"))
-        cards.append(f"""
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "other"
+
+
+def card_html(d: dict) -> str:
+    pre = f"sets/{d['num']}/"
+    figs_note = sum(f["qty"] for f in d["minifigs"] if not f.get("part"))
+    eyebrow = " · ".join(e(b) for b in [f"#{d['num']}", d.get("year")] if b)
+    return f"""
 <a class="card" href="{pre}index.html">
   <div class="cover"><img loading="lazy" src="{pre}cover.jpg" alt="Cover of {e(d['name'])}"></div>
   <div class="card-body">
-    <div class="eyebrow">{meta_line(d)}</div>
+    <div class="eyebrow">{eyebrow}</div>
     <h2>{e(d['name'])}</h2>
     <dl class="stats">
       <div><dt>Pieces</dt><dd>{d['pieces']:,}</dd></div>
@@ -191,19 +195,33 @@ def index_html(sets: list[dict]) -> str:
     </dl>
     {minifig_strip(d['minifigs'], pre, 12)}
   </div>
-</a>""")
+</a>"""
+
+
+def index_html(sets: list[dict]) -> str:
+    themes: dict[str, list[dict]] = {}
+    for d in sets:
+        themes.setdefault(d.get("theme") or "Other", []).append(d)
+    order = sorted(themes, key=lambda t: (t == "Other", t.lower()))
+    nav = "".join(f'<a class="chip" href="#{slug(t)}">{e(t)} <span class="muted">{len(themes[t])}</span></a>'
+                  for t in order) if len(order) > 1 else ""
+    groups = "".join(f"""
+  <section class="theme" id="{slug(t)}">
+    <h2 class="theme-head">{e(t)} <span class="muted">{len(themes[t])} set{'s' if len(themes[t]) != 1 else ''} · {sum(d['pieces'] for d in themes[t]):,} pieces</span></h2>
+    <div class="grid">{''.join(card_html(d) for d in themes[t])}
+    </div>
+  </section>""" for t in order)
     body = f"""
 <header class="site-head">
   <div class="wrap">
     <h1>LEGO sets</h1>
     <p class="muted">{len(sets)} set{'s' if len(sets) != 1 else ''} · {sum(d['pieces'] for d in sets):,} pieces</p>
+    <nav class="chips theme-nav">{nav}</nav>
   </div>
 </header>
-<main class="wrap">
-  <div class="grid">{''.join(cards)}
-  </div>
+<main class="wrap">{groups}
 </main>
-<footer class="wrap muted small">Generated {date.today().isoformat()}. Put a new <code>&lt;set number&gt;.pdf</code> in <code>instructions/</code> and run <code>./build.sh</code>.</footer>"""
+<footer class="wrap muted small">Generated {date.today().isoformat()}. Add a set with <code>./download.py &lt;set number&gt;</code>, then run <code>./deploy.sh</code>.</footer>"""
     return page("LEGO sets", body, 0, "home")
 
 
@@ -266,7 +284,9 @@ def section_html(d: dict, sid: str, title: str) -> str:
 
 
 # ------------------------------------------------------------------ entry point
-def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log) -> None:
+def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest: dict | None = None) -> None:
+    """manifest: sets.json entries keyed by set number; its name/theme/year win over Rebrickable's."""
+    manifest = manifest or {}
     (dist / "assets").mkdir(parents=True, exist_ok=True)
     for f in STATIC.iterdir():
         shutil.copy2(f, dist / "assets" / f.name)
@@ -280,7 +300,11 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log) -> None:
         js = json.loads(jpath.read_text(encoding="utf-8"))
         pages = render_cover(pdfs[0], out / "cover.jpg")
         pages += sum(len(pymupdf.open(p)) for p in pdfs[1:])
-        d = set_data(js, rb.set_info(num), collect_minifigs(num, out, js, rb), pages, len(pdfs), rb)
+        info = rb.set_info(num)
+        if info.get("theme"):
+            info["theme"] = info["theme"].split(" / ")[0]     # top-level Rebrickable theme
+        info.update({k: v for k, v in manifest.get(num, {}).items() if k in ("name", "theme", "year") and v})
+        d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb)
         (out / "data.js").write_text("window.SET = " + json.dumps(d, ensure_ascii=False, separators=(",", ":"))
                                      + ";\n", encoding="utf-8")
         (out / "index.html").write_text(set_index_html(d), encoding="utf-8")
@@ -288,7 +312,7 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log) -> None:
             (out / f"{sid}.html").write_text(section_html(d, sid, title), encoding="utf-8")
         summaries.append(d)
         log(f"{num} {d['name']}: {len(d['slides'])} slides, {len(d['minifigs'])} minifigs")
-    summaries.sort(key=lambda d: (d.get("year") or "", d["num"]))
+    summaries.sort(key=lambda d: (str(d.get("year") or ""), d["num"]))
     (dist / "index.html").write_text(index_html(summaries), encoding="utf-8")
     (dist / ".nojekyll").write_text("")   # for GitHub Pages
     log(f"wrote {dist / 'index.html'} ({len(summaries)} sets)")

@@ -5,7 +5,7 @@
     "cleanUrls": false,
     "headers": [
       {
-        "source": "**/*.@(jpg|png)",
+        "source": "**/*.@(jpg|png|ldm)",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
       },
       {

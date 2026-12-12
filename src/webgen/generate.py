@@ -18,6 +18,7 @@ import pymupdf
 
 from . import sorting
 from .brickset import Brickset
+from .ldraw import LDraw, candidates
 
 STATIC = Path(__file__).parent / "static"
 SECTIONS = [
@@ -578,8 +579,25 @@ def section_html(d: dict, sid: str, title: str) -> str:
   {THEME_SLOT}
 </header>
 <main id="app" class="app-{sid}"></main>"""
-    return page(f"{title} · {d['num']} {d['name']}", body, 2, sid, ["data.js", "../../assets/app.js"],
+    return page(f"{title} · {d['num']} {d['name']}", body, 2, sid, ["data.js", "../../assets/view3d.js", "../../assets/app.js"],
                 look=lego_look(d))
+
+
+def add_models(d: dict, nums: dict[str, tuple], ld: LDraw, dist: Path) -> int:
+    """Point each part at its 3D model (part["m"]), copied into assets/3d/ once for every set.
+    nums: part key -> Rebrickable/LEGO part numbers to look the model up by."""
+    dest = dist / "assets" / "3d"
+    dest.mkdir(parents=True, exist_ok=True)
+    found = 0
+    for key, p in d["parts"].items():
+        src = ld.model(candidates(*nums.get(key, ()), p.get("d")))
+        if src is None:
+            continue
+        if not (dest / src.name).exists():
+            shutil.copy2(src, dest / src.name)
+        p["m"] = src.stem
+        found += 1
+    return found
 
 
 # ------------------------------------------------------------------ entry point
@@ -587,6 +605,7 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
     """manifest: sets.json entries keyed by set number; its name/theme/year win over Rebrickable's."""
     manifest = manifest or {}
     brickset = Brickset(rb.dir.parent, log)
+    ld = LDraw(rb.dir.parent, log)
     (dist / "assets").mkdir(parents=True, exist_ok=True)
     for f in STATIC.iterdir():
         shutil.copy2(f, dist / "assets" / f.name)
@@ -606,6 +625,7 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
             out.mkdir(parents=True, exist_ok=True)
             d = legacy_data(num, info, collect_minifigs(num, out, {"no_bag": [], "parts": {}}, rb), pdfs, rb, out)
             made = render_pages(pdfs, out, d["slides"], LEGACY_DPI)
+            nums = {}
         else:
             js = json.loads(jpath.read_text(encoding="utf-8"))
             pages = render_cover(pdfs[0], out / "cover.jpg")
@@ -613,8 +633,12 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
             d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb,
                          out, collect_part_images(out, js, rb))
             made = render_pages(pdfs, out, d["slides"])
+            nums = {k: (v.get("rebrickable_part"),) for k, v in js["parts"].items()}
         if made:
             log(f"{num}: rendered {made} full pages")
+        models = add_models(d, nums, ld, dist)
+        if models < len(d["parts"]):
+            log(f"{num}: 3D models for {models} of {len(d['parts'])} parts")
         (out / "data.js").write_text("window.SET = " + json.dumps(d, ensure_ascii=False, separators=(",", ":"))
                                      + ";\n", encoding="utf-8")
         rb_set = info.get("rebrickable_set") or f"{num}-1"

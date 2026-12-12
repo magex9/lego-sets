@@ -123,6 +123,8 @@
           pic.scrollLeft = fx * pic.scrollWidth - (ev.clientX - r.left);
           pic.scrollTop = fy * pic.scrollHeight - (ev.clientY - r.top);
         }
+        const tab = ev.target.closest("[data-mode]");
+        if (tab) { prefs.set("zoom-mode", tab.dataset.mode); zoomDlg.redraw(); }
         const nav = ev.target.closest("[data-go]");
         if (nav) zoomDlg.go(+nav.dataset.go);
         if (ev.target.closest(".zclose")) zoomDlg.close();
@@ -134,12 +136,17 @@
     }
     const show = (id) => {
       const p = part(id), i = list.indexOf(id);
+      // the part's LDraw model, turned and lit by hand (static/view3d.js), when there is one
+      const has3d = !!(p.m && window.View3D && window.View3D.ok), in3d = has3d && prefs.get("zoom-mode", "3d") === "3d";
       const ids = [p.c && `${sw(p.c)} ${esc(p.c)}`, eidText(id) && `Element ${esc(id)}`, p.d && `Design ${esc(p.d)}`].filter(Boolean);
       zoomDlg.innerHTML = `
         <button class="zclose" title="Close (Esc)" aria-label="Close">✕</button>
         <div class="zoom-body">
-          <div class="zoom-pic" title="Click to zoom in or out">${picOf(id)
-            ? `<img src="${esc(picOf(id))}" alt="${esc(p.n)}">` : `<span class="muted">No picture</span>`}</div>
+          <div class="zoom-left">${has3d ? `<div class="seg zoom-tabs">
+            <button data-mode="pic" class="${in3d ? "" : "on"}">Picture</button>
+            <button data-mode="3d" class="${in3d ? "on" : ""}" title="Turn the part round and move the light">3D: turn &amp; light</button></div>` : ""}
+          ${in3d ? `<div class="zoom-3d"></div>` : `<div class="zoom-pic" title="Click to zoom in or out">${picOf(id)
+            ? `<img src="${esc(picOf(id))}" alt="${esc(p.n)}">` : `<span class="muted">No picture</span>`}</div>`}</div>
           <div class="zoom-info">
             <h2>${esc(shortName(p.n))}</h2>
             <p class="zoom-ids">${ids.join(" · ")}</p>
@@ -152,6 +159,11 @@
           <button data-go="-1" ${i <= 0 ? "disabled" : ""}>‹ Prev</button>
           <span class="muted small">${i + 1} of ${list.length}</span>
           <button data-go="1" ${i >= list.length - 1 ? "disabled" : ""}>Next ›</button></div>` : ""}`;
+      if (in3d) {
+        zoomDlg.querySelector(".zoom-3d").appendChild(View3D.el());
+        View3D.load(`../../assets/3d/${p.m}.ldm`, S.colours[p.c], /^trans/i.test(p.c || ""));
+      }
+      zoomDlg.redraw = () => show(id);
       zoomDlg.go = (d) => { const j = list.indexOf(id) + d; if (j >= 0 && j < list.length) show(list[j]); };
     };
     show(eid);

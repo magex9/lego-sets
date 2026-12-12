@@ -15,7 +15,7 @@ src/            the builder
   build.py        entry point: parses new/changed PDFs, then writes the site
   legoparse/      PDF → steps, bags and parts (JSON)
   webgen/         JSON → HTML pages; static/ holds the shared CSS and JS
-data/           downloaded caches (Rebrickable tables, minifig and part pictures). Safe to delete.
+data/           downloaded caches (Rebrickable tables, minifig and part pictures, the LDraw library). Safe to delete.
 dist/           the generated website. Safe to delete; ./build.sh recreates it.
 ```
 
@@ -85,6 +85,10 @@ using your `firebase login`; nothing runs on GitHub.
   photo, else the booklet's own (small) parts-index picture. The size gauge uses the booklet picture's size, since
   the parts index draws every piece at one scale (about 0.8 pt per mm).
   If Rebrickable has no minifigure list for a set, the minifigure parts from the booklet are shown instead.
+- 3D part views (the zoom's "3D: turn & light" tab): models from the LDraw parts library (`complete.zip`, about
+  140 MB, downloaded once into `data/ldraw/`). `src/webgen/ldraw.py` flattens each part into a small mesh
+  (`dist/assets/3d/*.ldm`, shared by every set); `static/view3d.js` draws it with WebGL2, with one movable light and
+  shadows. Printed parts fall back to the plain part's shape; parts with no model keep only the picture.
 
 `dist/sets/<n>/<n>.json` holds the full parsed data: `pieces` (one entry per physical piece, in build order),
 `bags` (bag → steps → parts), `no_bag`, `parts` and `checks` (index total vs checklist total, low-confidence matches).

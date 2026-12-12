@@ -309,10 +309,36 @@ dialog.zoom::backdrop { background: rgba(0,0,0,.55); }
 .zoom-book { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
 .zoom-book img { height: 44px; background: var(--part-bg); border-radius: 4px; }
 .zoom-nav { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 14px; }
+/* the 3D view (view3d.js): canvas on the picture tile, then the light pad and buttons */
+.zoom-tabs { margin-bottom: 8px; }
+.zoom-3d .v3-stage { position: relative; background: var(--rb-bg, #e8eaed); border-radius: 10px; aspect-ratio: 1;
+  max-height: calc(94vh - 300px); margin: 0 auto; overflow: hidden; }
+.v3-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.v3-stage canvas:active { cursor: grabbing; }
+.v3-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none; }
+.v3-msg:empty { display: none; }
+.v3-hint { position: absolute; left: 8px; right: 8px; bottom: 6px; margin: 0; font-size: .72rem; text-align: center;
+  color: rgba(0,0,0,.55); pointer-events: none; }
+.v3.used .v3-hint { opacity: 0; transition: opacity .6s; }
+.v3-controls { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.v3-pad { position: relative; flex: 0 0 96px; height: 96px; border-radius: 50%; cursor: crosshair; touch-action: none;
+  background: radial-gradient(circle, #fffbe6 0%, #e9e4d2 58%, #6f6c63 100%); box-shadow: inset 0 0 0 1px var(--line); }
+.v3-ring { position: absolute; inset: 20%; border: 1.5px dashed rgba(0,0,0,.35); border-radius: 50%; pointer-events: none; }
+.v3-sun { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; pointer-events: none;
+  background: #ffd21f; border: 2px solid #b88a00; box-shadow: 0 0 10px 3px rgba(255,210,31,.8); }
+.v3-sun.behind { background: #ffe680; box-shadow: none; border-style: dashed; }
+.v3-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; font-size: .88rem; }
+.v3-col label { display: inline-flex; align-items: center; gap: 6px; }
+.v3-col input[type=range] { flex: 1; min-width: 60px; }
+.v3-sliders { display: flex; gap: 12px; flex-wrap: wrap; }
+.v3-views { display: flex; flex-wrap: wrap; gap: 4px; }
+.v3-views button { padding: 2px 8px; font-size: .82rem; }
+.v3-toggles { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 @media (max-width: 680px) {
   dialog.zoom { padding: 12px; }
   .zoom-body { grid-template-columns: 1fr; }
   .zoom-pic { max-height: 55vh; }
+  .zoom-3d .v3-stage { max-height: 50vh; }
 }
 .rb-meta .swatch { align-self: center; }
 .famsw { display: inline-flex; }

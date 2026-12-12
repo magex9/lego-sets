@@ -1,5 +1,73 @@
 [
   {
+    "number": "7641",
+    "name": "City Corner",
+    "theme": "City",
+    "year": 2009,
+    "pieces": 483,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/4560080.pdf",
+        "size": 5355799
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/4560081.pdf",
+        "size": 6561299
+      }
+    ]
+  },
+  {
+    "number": "11380",
+    "name": "Road Bike",
+    "theme": "Icons",
+    "year": 2026,
+    "pieces": 1015,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6650288.pdf",
+        "size": 55375144
+      }
+    ]
+  },
+  {
+    "number": "40802",
+    "name": "Luna Lovegood & Thestral Figures",
+    "theme": "Brickheadz",
+    "year": 2025,
+    "pieces": 292,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6599618.pdf",
+        "size": 10925573
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6599619.pdf",
+        "size": 11639314
+      }
+    ]
+  },
+  {
+    "number": "42687",
+    "name": "Liann's Family House",
+    "theme": "Friends",
+    "year": 2026,
+    "pieces": 946,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6622575.pdf",
+        "size": 18565426
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6622576.pdf",
+        "size": 43541724
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6622577.pdf",
+        "size": 53620144
+      }
+    ]
+  },
+  {
     "number": "71040",
     "name": "The Disney Castle",
     "theme": "Disney",
@@ -48,6 +116,174 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6142013.pdf",
         "size": 72404600
+      }
+    ]
+  },
+  {
+    "number": "76139",
+    "name": "1989 Batmobile",
+    "theme": "DC",
+    "year": 2019,
+    "pieces": 3308,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6362926.pdf",
+        "size": 196954644
+      }
+    ]
+  },
+  {
+    "number": "76161",
+    "name": "1989 Batwing",
+    "theme": "DC",
+    "year": 2020,
+    "pieces": 2363,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6343711.pdf",
+        "size": 121342345
+      }
+    ]
+  },
+  {
+    "number": "76240",
+    "name": "Batmobile Tumbler",
+    "theme": "DC",
+    "year": 2021,
+    "pieces": 2049,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6394826.pdf",
+        "size": 144930525
+      }
+    ]
+  },
+  {
+    "number": "76252",
+    "name": "Batcave – Shadow Box",
+    "theme": "DC",
+    "year": 2023,
+    "pieces": 3981,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6462581.pdf",
+        "size": 60103968
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6462582.pdf",
+        "size": 84398479
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6462583.pdf",
+        "size": 90360207
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6462584.pdf",
+        "size": 82088738
+      }
+    ]
+  },
+  {
+    "number": "76271",
+    "name": "Batman: The Animated Series Gotham City",
+    "theme": "DC",
+    "year": 2024,
+    "pieces": 4210,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6512868.pdf",
+        "size": 148965675
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6512869.pdf",
+        "size": 209285390
+      }
+    ]
+  },
+  {
+    "number": "76437",
+    "name": "The Burrow – Collectors' Edition",
+    "theme": "Harry Potter",
+    "year": 2024,
+    "pieces": 2405,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6535040.pdf",
+        "size": 47605363
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6535041.pdf",
+        "size": 48349487
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6535046.pdf",
+        "size": 50813100
+      }
+    ]
+  },
+  {
+    "number": "76444",
+    "name": "Diagon Alley Wizarding Shops",
+    "theme": "Harry Potter",
+    "year": 2025,
+    "pieces": 2750,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6554649.pdf",
+        "size": 42083657
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6554650.pdf",
+        "size": 18315858
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6554651.pdf",
+        "size": 23821377
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6554652.pdf",
+        "size": 23343535
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6554653.pdf",
+        "size": 46157073
+      }
+    ]
+  },
+  {
+    "number": "76454",
+    "name": "Hogwarts Castle: The Main Tower",
+    "theme": "Harry Potter",
+    "year": 2025,
+    "pieces": 2135,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580970.pdf",
+        "size": 21693938
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580971.pdf",
+        "size": 59514013
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580972.pdf",
+        "size": 25039825
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580973.pdf",
+        "size": 39285896
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580974.pdf",
+        "size": 70800236
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580975.pdf",
+        "size": 35831135
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6580976.pdf",
+        "size": 26717981
       }
     ]
   }

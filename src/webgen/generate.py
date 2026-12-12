@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from datetime import date
 from html import escape
 from pathlib import Path
 
@@ -29,9 +28,24 @@ def e(s) -> str:
 
 
 # ------------------------------------------------------------------ data model for the pages
-def bag_key(p: dict) -> str:
+BAG_RE = re.compile(r"^\d+(\+\d+)*$")   # "3", or "3+4" for bags opened together
+
+
+def node_key(node: dict) -> str:
+    if node["bag"] is None:
+        return "main"
+    return "+".join(str(n) for n in node.get("bags") or [node["bag"]])
+
+
+def bag_label(k: str) -> str:
+    if not BAG_RE.match(k):
+        return BAG_LABEL[k]
+    return f"Bags {k.replace('+', ' + ')}" if "+" in k else f"Bag {k}"
+
+
+def bag_key(p: dict, keys: dict) -> str:
     if p["bag"] is not None:
-        return str(p["bag"])
+        return keys.get(p["bag"], str(p["bag"]))
     if p["step"] == "Minifig":
         return "minifig"
     if p["step"] == "Extra":
@@ -53,16 +67,17 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb)
             colours[c] = rb.colour_hex(d.get("bricklink_colour")) or rb.colour_hex(c) or "#999999"
 
     # pieces per bag (the checklists group by these)
+    keys = {n["bag"]: node_key(n) for n in js["bags"] if n["bag"] is not None}
     bag_counts: dict[str, dict[str, int]] = {}
     for p in js["pieces"]:
         if not p["element_id"]:
             continue
-        b = bag_counts.setdefault(bag_key(p), {})
+        b = bag_counts.setdefault(bag_key(p, keys), {})
         b[p["element_id"]] = b.get(p["element_id"], 0) + 1
 
     def order(k):
-        return (0, int(k)) if k.isdigit() else (1, ["main", "minifig", "extra"].index(k))
-    bags = [{"key": k, "label": f"Bag {k}" if k.isdigit() else BAG_LABEL[k],
+        return (0, int(k.split("+")[0])) if BAG_RE.match(k) else (1, ["main", "minifig", "extra"].index(k))
+    bags = [{"key": k, "label": bag_label(k),
              "parts": sorted(([eid, q] for eid, q in v.items()), key=lambda x: (
                  parts.get(x[0], {}).get("c") or "", parts.get(x[0], {}).get("n") or "")),
              "pieces": sum(v.values())}
@@ -74,7 +89,7 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb)
                 for x in lst if x["element_id"]]
     slides = []
     for node in js["bags"]:
-        bkey = str(node["bag"]) if node["bag"] is not None else "main"
+        bkey = node_key(node)
         if node["bag"] is not None:
             slides.append({"t": "bag", "bag": bkey, "book": node["book"], "page": node["start_page"],
                            "loose": plist(node["loose_parts"])})
@@ -136,16 +151,39 @@ def collect_minifigs(num: str, out_dir: Path, js: dict, rb) -> list[dict]:
 
 
 # ------------------------------------------------------------------ HTML
-def page(title: str, body: str, depth: int, page_id: str = "", scripts: list[str] = ()) -> str:
+# fun site themes (static/theme.js): picked per set by "Match each set", from theme then name
+LEGO_LOOKS = [
+    ("starwars", re.compile(r"star wars", re.I)),
+    ("batman", re.compile(r"^dc$|batman|batmobile|batwing|batcave|gotham", re.I)),
+    ("friends", re.compile(r"^friends$", re.I)),
+    ("hp", re.compile(r"harry potter|hogwarts|wizarding|diagon|lovegood", re.I)),
+]
+
+
+def lego_look(d: dict) -> str:
+    for text in (d.get("theme") or "", d.get("name") or ""):
+        for look, rx in LEGO_LOOKS:
+            if rx.search(text):
+                return look
+    return ""
+
+
+THEME_SLOT = '<div class="theme-slot no-print"></div>'
+
+
+def page(title: str, body: str, depth: int, page_id: str = "", scripts: list[str] = (),
+         look: str = "") -> str:
     up = "../" * depth
     tags = "".join(f'\n<script src="{s}"></script>' for s in scripts)
+    lego = f' data-lego="{look}"' if look else ""
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{lego}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)}</title>
 <link rel="stylesheet" href="{up}assets/style.css">
+<script src="{up}assets/theme.js"></script>
 </head>
 <body data-page="{page_id}">
 {body}{tags}
@@ -214,14 +252,13 @@ def index_html(sets: list[dict]) -> str:
     body = f"""
 <header class="site-head">
   <div class="wrap">
-    <h1>LEGO sets</h1>
+    <div class="head-row"><h1>LEGO sets</h1>{THEME_SLOT}</div>
     <p class="muted">{len(sets)} set{'s' if len(sets) != 1 else ''} · {sum(d['pieces'] for d in sets):,} pieces</p>
     <nav class="chips theme-nav">{nav}</nav>
   </div>
 </header>
 <main class="wrap">{groups}
-</main>
-<footer class="wrap muted small">Generated {date.today().isoformat()}. Add a set with <code>./download.py &lt;set number&gt;</code>, then run <code>./deploy.sh</code>.</footer>"""
+</main>"""
     return page("LEGO sets", body, 0, "home")
 
 
@@ -246,7 +283,7 @@ def set_index_html(d: dict) -> str:
     bags = "".join(f'<li><b>{e(b["label"])}</b> <span class="muted">{b["pieces"]} pcs · {len(b["parts"])} kinds</span></li>'
                    for b in d["bags"])
     body = f"""
-<header class="site-head"><div class="wrap"><a class="back" href="../../index.html">← All sets</a></div></header>
+<header class="site-head"><div class="wrap head-row"><a class="back" href="../../index.html">← All sets</a>{THEME_SLOT}</div></header>
 <main class="wrap">
   <section class="hero">
     <img class="hero-cover" src="cover.jpg" alt="Cover of {e(d['name'])}">
@@ -267,7 +304,7 @@ def set_index_html(d: dict) -> str:
   {figs}
   <section><h2>Bags</h2><ul class="bag-list">{bags}</ul></section>
 </main>"""
-    return page(f"{d['num']} {d['name']}", body, 2, "set")
+    return page(f"{d['num']} {d['name']}", body, 2, "set", look=lego_look(d))
 
 
 def section_html(d: dict, sid: str, title: str) -> str:
@@ -278,9 +315,11 @@ def section_html(d: dict, sid: str, title: str) -> str:
   <a class="back" href="index.html" title="Set overview">←</a>
   <div class="bar-title"><b>{e(d['name'])}</b> <span class="muted">#{e(d['num'])}</span></div>
   <nav class="tabs">{nav}</nav>
+  {THEME_SLOT}
 </header>
 <main id="app" class="app-{sid}"></main>"""
-    return page(f"{title} · {d['num']} {d['name']}", body, 2, sid, ["data.js", "../../assets/app.js"])
+    return page(f"{title} · {d['num']} {d['name']}", body, 2, sid, ["data.js", "../../assets/app.js"],
+                look=lego_look(d))
 
 
 # ------------------------------------------------------------------ entry point

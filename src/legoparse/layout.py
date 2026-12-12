@@ -31,7 +31,7 @@ class Anchor:
 class Step:
     kind: str                      # "step" | "sub" | "intro"
     num: int | None
-    bag: int | None
+    bag: int | None                # first bag of the group the step belongs to
     book: int
     page: Page
     anchor: Anchor | None
@@ -41,6 +41,7 @@ class Step:
     mult_candidate: int = 1                     # big \"Nx\" seen for this build unit
     counts: bool = True    # False for "+ loose parts" previews on bag pages (also shown in steps)
     extra_pages: list = field(default_factory=list)
+    bags: list = field(default_factory=list)    # every bag opened together for this step: [3, 4]
 
 
 @dataclass
@@ -150,12 +151,41 @@ def columns(page: Page, anchors: list[Anchor]) -> float | None:
 
 # ---------------------------------------------------------------- main walk
 
+def bag_previews(pages: list[Page], prof: Profile) -> set[int]:
+    """Bag markers on an overview page ("bag 1 builds this, bag 2 this ...") before the first step.
+
+    They use the same type as the real bag-start markers, so they are told apart by the number
+    being marked again later on. Returns the ids of those spans, to be ignored."""
+    marks = []
+    first_step = None
+    for pg in pages:
+        if is_index_page(pg, prof):
+            continue
+        for s in sorted(pg.spans, key=lambda s: s.y0):
+            if not INT_RE.match(s.text):
+                continue
+            if prof.is_("bag", s.size):
+                marks.append((s, first_step is None))
+            elif first_step is None and prof.is_("step", s.size):
+                first_step = s
+    out = set()
+    for i, (s, before) in enumerate(marks):
+        if before and any(t.text == s.text for t, _ in marks[i + 1:]):
+            out.add(id(s))
+    return out
+
+
 def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list[Item]]:
     steps: list[Step] = []
     all_items: list[Item] = []
     events: list[MultEvent] = []
     bag = None
+    # bag markers with no step between them (e.g. "3" and "4" on one overview page, then one
+    # build shown once and done 2x) are opened together: first bag -> all bags of the group
+    groups: dict[int, list[int]] = {}
+    after_bag = False
     book = 1
+    preview = bag_previews(pages, prof)
     last_main: Step | None = None
     pending_subs: list[Step] = []
 
@@ -163,7 +193,7 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
         if is_index_page(pg, prof):
             continue
         ints = [s for s in pg.spans if INT_RE.match(s.text)]
-        bags = [s for s in ints if prof.is_("bag", s.size)]
+        bags = [s for s in ints if prof.is_("bag", s.size) and id(s) not in preview]
         anchors = [Anchor("step", int(s.text), pg, s) for s in ints if prof.is_("step", s.size)]
         anchors += [Anchor("sub", int(s.text), pg, s) for s in ints if prof.is_("sub", s.size)]
         mults = [s for s in pg.spans if prof.is_("multiplier", s.size) and COUNT_RE.match(s.text)]
@@ -225,9 +255,16 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
         for kind, _, _, obj in order:
             if kind == "bag":
                 n = int(obj.text)
-                if bag is None or n != bag:
+                if bag is not None and n in groups[bag]:
+                    pass                                 # same bag (group) shown again
+                elif after_bag and bag is not None:
+                    groups[bag].append(n)
+                else:
                     bag = n
+                    groups.setdefault(bag, [bag])
+                after_bag = True
                 continue
+            after_bag = False
             a: Anchor = obj
             its = owner.get(id(a), [])
             if a.kind == "sub":
@@ -275,6 +312,8 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
             last_main.subs += pending_subs
         else:
             steps += pending_subs
+    for st in steps:
+        st.bags = list(groups.get(st.bag, [st.bag])) if st.bag is not None else []
     return steps, all_items, events
 
 

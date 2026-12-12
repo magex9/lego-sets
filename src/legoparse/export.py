@@ -80,10 +80,10 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
     bags: dict = {}
     used = defaultdict(int)
 
-    def bag_node(bag, book, page):
-        key = bag
+    def bag_node(st):
+        key = st.bag
         if key not in bags:
-            bags[key] = {"bag": bag, "book": book, "start_page": page.number,
+            bags[key] = {"bag": st.bag, "bags": st.bags, "book": st.book, "start_page": st.page.number,
                          "loose_parts": [], "steps": []}
         return bags[key]
 
@@ -108,7 +108,7 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
         return out
 
     for st in steps:
-        node = bag_node(st.bag, st.book, st.page)
+        node = bag_node(st)
         if st.kind == "intro":
             # "+ loose parts" shown next to the bag. Usually they reappear in a later step
             # callout; they only become checklist pieces when no step accounts for them.
@@ -170,7 +170,7 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
     result = {
         "set": {**meta, "generated": date.today().isoformat(),
                 "index_piece_count": index_total, "checklist_piece_count": len(pieces),
-                "bag_count": len([b for b in bags if b is not None])},
+                "bag_count": len({n for b in bags.values() for n in b["bags"]})},
         "pieces": pieces,
         "bags": list(bags.values()),
         "no_bag": extras,

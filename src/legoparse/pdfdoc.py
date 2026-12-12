@@ -6,8 +6,9 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-# Font sizes LEGO uses in its InDesign instruction templates (2015-2017 era and later).
-# Matched with a small tolerance; override via Profile if a booklet differs.
+# Font sizes LEGO uses in its InDesign instruction templates. Matched with a small tolerance.
+# The defaults are the 2015-2017 template; PROFILES lists the others, and Profile.detect picks
+# whichever finds the most step numbers in a booklet.
 @dataclass
 class Profile:
     bag: float = 36.0          # bag number next to the bag artwork
@@ -20,6 +21,19 @@ class Profile:
 
     def is_(self, role: str, size: float) -> bool:
         return abs(getattr(self, role) - size) <= self.tol
+
+    def step_count(self, pages) -> int:
+        return sum(1 for pg in pages for s in pg.spans if self.is_("step", s.size) and s.text.isdigit())
+
+    @staticmethod
+    def detect(pages) -> "Profile":
+        return max(PROFILES, key=lambda p: p.step_count(pages))
+
+
+PROFILES = [
+    Profile(),                   # 2015-2017 (75101, 75105, 71040 ...)
+    Profile(step=26.0, sub=22.0),  # 2019 and later (76139, 76161, 76240 ...)
+]
 
 
 @dataclass
@@ -87,16 +101,31 @@ def merge_digit_spans(spans: list[Span]) -> list[Span]:
     return [a for a in out if not any(inside(a, b) for b in out)]
 
 
+def span_text(chars: list[dict]) -> str:
+    """A span's text, without characters drawn twice on top of each other.
+
+    Newer booklets draw numbers twice (fill + stroke); usually that gives two spans, but
+    sometimes PyMuPDF merges the copies into one: '11' + '11' -> '1111', '2x' -> '2x2x'."""
+    kept: list[dict] = []
+    for c in chars:
+        x = c["origin"][0]
+        if any(k["c"] == c["c"] and abs(k["origin"][0] - x) < 0.5 and abs(k["origin"][1] - c["origin"][1]) < 0.5
+               for k in kept):
+            continue
+        kept.append(c)
+    return "".join(c["c"] for c in kept)
+
+
 def load_pages(doc: pymupdf.Document, book: int, seq_start: int) -> list[Page]:
     pages = []
     for p in doc:
         pg = Page(seq=seq_start + p.number, number=p.number + 1, book=book,
                   width=p.rect.width, height=p.rect.height)
         seen = set()
-        for b in p.get_text("dict")["blocks"]:
+        for b in p.get_text("rawdict")["blocks"]:
             for line in b.get("lines", []):
                 for s in line["spans"]:
-                    t = s["text"].strip()
+                    t = span_text(s["chars"]).strip()
                     if not t:
                         continue
                     size = round(s["size"], 1)

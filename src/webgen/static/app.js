@@ -18,7 +18,8 @@
   const sw = (c) => c ? `<span class="swatch" style="background:${esc(S.colours[c] || "#ccc")}"></span>` : "";
   const pimg = (eid, cls = "pimg") => part(eid).img
     ? `<img class="${cls}" loading="lazy" src="${esc(part(eid).img)}" alt="">` : `<span class="${cls}"></span>`;
-  const bagLabel = (k) => /^\d+$/.test(k) ? `Bag ${k}`
+  const isBag = (k) => /^\d+(\+\d+)*$/.test(k);   // "3", or "3+4" for bags opened together
+  const bagLabel = (k) => isBag(k) ? (k.includes("+") ? `Bags ${k.replace(/\+/g, " + ")}` : `Bag ${k}`)
     : ({ main: "Build", minifig: "Minifigure parts", extra: "Extras / spares" }[k] || k);
   const shortName = (n) => n.replace(/\s*\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
   const lcMark = (p) => p[2] ? ` <span class="lc" title="Uncertain match: check the picture in the booklet">?</span>` : "";
@@ -156,7 +157,7 @@
     const pieces = (bags) => sum(bags.map((b) => b.pieces));
 
     function render() {
-      const bags = S.bags.filter((b) => opts.extras || /^\d+$|^main$/.test(b.key));
+      const bags = S.bags.filter((b) => opts.extras || (isBag(b.key) || b.key === "main"));
       const kinds = sum(bags.map((b) => b.parts.length));
       app.className = `app-checklist-short${opts.pics ? "" : " no-pics"}${opts.names ? "" : " no-names"}`;
       app.style.setProperty("--qc-col", `${opts.names ? opts.col : 92}px`);
@@ -334,11 +335,20 @@
     const dests = {};
     for (const b of S.bags) for (const [eid, qty] of b.parts) (dests[eid] = dests[eid] || []).push([b.key, qty]);
     const eids = Object.keys(dests).sort(colourOrder);
-    const colourCount = {};
-    eids.forEach((eid) => { const c = part(eid).c || "Unknown"; colourCount[c] = (colourCount[c] || 0) + sum(dests[eid].map((d) => d[1])); });
-    const colours = Object.keys(colourCount).sort((a, b) => colourCount[b] - colourCount[a]);
+    const colourOf = (eid) => part(eid).c || "Unknown";
     const k = (eid, bag) => `${eid}:${bag}`;
-    const rowDone = (eid) => dests[eid].every(([b]) => done[k(eid, b)]);
+    // with a bag selected, everything (counts, colours, "sorted") is about that bag only
+    const inBag = (eid) => !onlyBag || dests[eid].some(([b]) => b === onlyBag);
+    const qtyHere = (eid) => onlyBag ? (dests[eid].find(([b]) => b === onlyBag) || [0, 0])[1]
+      : sum(dests[eid].map((d) => d[1]));
+    const rowDone = (eid) => onlyBag ? !!done[k(eid, onlyBag)] : dests[eid].every(([b]) => done[k(eid, b)]);
+    function colourCounts() {
+      const n = {};
+      eids.filter(inBag).forEach((eid) => { n[colourOf(eid)] = (n[colourOf(eid)] || 0) + qtyHere(eid); });
+      return n;
+    }
+    const allCounts = colourCounts();
+    const colours = Object.keys(allCounts).sort((a, b) => allCounts[b] - allCounts[a]);
 
     app.innerHTML = `
       <div class="toolbar no-print">
@@ -348,7 +358,7 @@
         <button id="print">Print</button><button id="reset">Start over</button>
       </div>
       <p class="muted small no-print">Sorting a pile back into bags for the next builder: find each piece, then tap the bag button once it's in that bag.
-        Highlighted pieces all go into a single bag. Tap a bag below to see only its parts.</p>
+        Highlighted pieces all go into a single bag. Tap a bag below to see only its parts; hover a piece for its name.</p>
       <div class="bagtiles no-print" id="tiles"></div>
       <div class="chips no-print" id="chips"></div>
       <div id="list"></div>`;
@@ -362,28 +372,47 @@
       }).join("");
     }
     function chips() {
-      $("chips").innerHTML = colours.map((c) =>
-        `<button class="chip${colour === c ? " on" : ""}" data-c="${esc(c)}">${sw(c)} ${esc(c)} <span class="muted">${colourCount[c]}</span></button>`).join("");
+      const n = colourCounts();     // only the colours in the selected bag
+      if (colour && !n[colour]) colour = null;
+      $("chips").innerHTML = colours.filter((c) => n[c]).map((c) =>
+        `<button class="chip${colour === c ? " on" : ""}" data-c="${esc(c)}">${sw(c)} ${esc(c)} <span class="muted">${n[c]}</span></button>`).join("");
     }
-    function rowHtml(eid) {
-      const p = part(eid), ds = dests[eid];
-      const total = sum(ds.map((d) => d[1]));
-      const single = ds.length === 1;
-      return `<div class="rb-row${single ? " single" : ""}${rowDone(eid) ? " done" : ""}" data-e="${eid}">${pimg(eid, "")}
-        <div><div class="nm">${esc(p.n)}</div><div class="small muted">${sw(p.c)} ${esc(p.c || "")} · ${total} total · ${eid}${p.d ? ` · design ${esc(p.d)}` : ""}</div></div>
-        <div class="dest">${ds.map(([b, qty]) =>
-          `<button class="${done[k(eid, b)] ? "done" : ""}" data-b="${esc(b)}">${single ? "All → " : ""}${esc(bagLabel(b))} <small>×${qty}</small></button>`).join("")}</div></div>`;
+    const MAX_BUTTONS = 3;   // more bags than this: collapse into "7 bags ×12" (tap to open)
+    function destBtn(eid, b, qty, text) {
+      return `<button class="${done[k(eid, b)] ? "done" : ""}" data-b="${esc(b)}">${text} <small>×${qty}</small></button>`;
+    }
+    function destHtml(eid) {
+      const ds = dests[eid], total = sum(ds.map((d) => d[1]));
+      if (onlyBag) {
+        const [b, qty] = ds.find(([x]) => x === onlyBag);
+        const others = ds.filter(([x]) => x !== onlyBag).map(([x, n]) => `${bagLabel(x)} ×${n}`).join(", ");
+        return `<div class="dest"${others ? ` title="Also: ${esc(others)}"` : ""}>${destBtn(eid, b, qty, esc(bagLabel(b)))}${
+          ds.length > 1 ? `<small class="muted">(of ${total})</small>` : ""}</div>`;
+      }
+      if (ds.length === 1) return `<div class="dest">${destBtn(eid, ds[0][0], total, `All → ${esc(bagLabel(ds[0][0]))}`)}</div>`;
+      const btns = ds.map(([b, qty]) => destBtn(eid, b, qty, esc(bagLabel(b)))).join("");
+      if (ds.length <= MAX_BUTTONS) return `<div class="dest">${btns}</div>`;
+      const left = ds.filter(([b]) => !done[k(eid, b)]).length;
+      return `<details class="dest many"><summary>${ds.length} bags <small>×${total}</small>${
+        left < ds.length ? ` <small class="muted">${ds.length - left} done</small>` : ""}</summary>${btns}</details>`;
+    }
+    function cardHtml(eid) {
+      const p = part(eid), single = dests[eid].length === 1;
+      const tip = [p.n, p.c, `Element ${eid}`, p.d && `Design ${p.d}`].filter(Boolean).join(" · ");
+      return `<div class="rb-card${single ? " single" : ""}${rowDone(eid) ? " done" : ""}" data-e="${eid}" title="${esc(tip)}">
+        ${pimg(eid, "")}<div class="rb-meta"><b>×${qtyHere(eid)}</b><span class="muted">${eid}</span></div>${destHtml(eid)}</div>`;
     }
     function list() {
       const shown = eids.filter((eid) => matches(eid, q)
-        && (!colour || (part(eid).c || "Unknown") === colour)
-        && (!onlyBag || dests[eid].some(([b]) => b === onlyBag))
+        && (!colour || colourOf(eid) === colour)
+        && inBag(eid)
         && (!hideDone || !rowDone(eid)));
       const byColour = {};
-      shown.forEach((eid) => { (byColour[part(eid).c || "Unknown"] = byColour[part(eid).c || "Unknown"] || []).push(eid); });
+      shown.forEach((eid) => { (byColour[colourOf(eid)] = byColour[colourOf(eid)] || []).push(eid); });
       $("list").innerHTML = colours.filter((c) => byColour[c]).map((c) =>
-        `<section class="rb-group"><h2>${sw(c)} ${esc(c)} <span class="muted small">${byColour[c].length} types</span></h2>
-          ${byColour[c].map(rowHtml).join("")}</section>`).join("")
+        `<section class="rb-group"><h2>${sw(c)} ${esc(c)} <span class="muted small">${byColour[c].length} types · ${
+          sum(byColour[c].map(qtyHere))} pcs</span></h2>
+          <div class="rb-grid">${byColour[c].map(cardHtml).join("")}</div></section>`).join("")
         || `<p class="empty">${hideDone && !q ? "Everything is sorted. 🎉" : "No parts match."}</p>`;
     }
     const render = () => { tiles(); chips(); list(); };
@@ -391,11 +420,11 @@
     $("list").addEventListener("click", (ev) => {
       const b = ev.target.closest(".dest button");
       if (!b) return;
-      const eid = b.closest(".rb-row").dataset.e, key = k(eid, b.dataset.b);
+      const card = b.closest(".rb-card"), eid = card.dataset.e, key = k(eid, b.dataset.b);
       if (done[key]) delete done[key]; else done[key] = 1;
       store.set("rebag", done);
       b.classList.toggle("done", !!done[key]);
-      b.closest(".rb-row").classList.toggle("done", rowDone(eid));
+      card.classList.toggle("done", rowDone(eid));
       tiles();
     });
     $("tiles").onclick = (ev) => { const t = ev.target.closest(".bagtile"); if (t) { onlyBag = onlyBag === t.dataset.b ? null : t.dataset.b; render(); } };

@@ -68,7 +68,6 @@ def set_meta(paths: list[Path], pages) -> dict:
 def process(paths: list[Path], out_root: Path, catalog: Catalog, args,
             out_dir: Path | None = None, set_number: str | None = None) -> dict | None:
     t0 = time.time()
-    prof = Profile()
     warnings: list[str] = []
     def log(msg):
         print(f"  {msg}", flush=True)
@@ -80,7 +79,8 @@ def process(paths: list[Path], out_root: Path, catalog: Catalog, args,
         doc = pymupdf.open(p)
         docs[i] = doc
         pages += load_pages(doc, i, len(pages))
-    n_steps = sum(1 for pg in pages for s in pg.spans if prof.is_("step", s.size) and s.text.isdigit())
+    prof = Profile.detect(pages)
+    n_steps = prof.step_count(pages)
     if n_steps < 5:
         log(f"skip {', '.join(p.name for p in paths)}: doesn't look like a LEGO instruction booklet "
             f"({len(pages)} pages, {n_steps} step numbers)")
@@ -94,7 +94,7 @@ def process(paths: list[Path], out_root: Path, catalog: Catalog, args,
     steps, items, events = build_steps(pages, prof, warn)
     index = parse_index(pages, prof)
     log(f"{sum(1 for s in steps if s.kind == 'step')} steps, "
-        f"{len({s.bag for s in steps if s.bag is not None})} bags, {len(items)} callout entries, "
+        f"{len({n for s in steps for n in s.bags})} bags, {len(items)} callout entries, "
         f"index: {len(index)} elements / {sum(e.qty for e in index)} pcs")
     if not index:
         log("WARNING: no parts index found; element IDs cannot be resolved")

@@ -17,6 +17,40 @@
     ]
   },
   {
+    "number": "10295",
+    "name": "Porsche 911",
+    "theme": "Icons",
+    "year": 2021,
+    "pieces": 1458,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6590143.pdf",
+        "size": 90595170
+      }
+    ]
+  },
+  {
+    "number": "10328",
+    "name": "Bouquet of Roses",
+    "theme": "Botanical Collection",
+    "year": 2024,
+    "pieces": 822,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6536293.pdf",
+        "size": 4848350
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6536294.pdf",
+        "size": 3926303
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6536295.pdf",
+        "size": 3926583
+      }
+    ]
+  },
+  {
     "number": "11380",
     "name": "Road Bike",
     "theme": "Icons",
@@ -26,6 +60,87 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6650288.pdf",
         "size": 55375144
+      }
+    ]
+  },
+  {
+    "number": "21320",
+    "name": "Dinosaur Fossils",
+    "theme": "Ideas",
+    "year": 2019,
+    "pieces": 910,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6307340.pdf",
+        "size": 17737317
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6307344.pdf",
+        "size": 13905369
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6307504.pdf",
+        "size": 4170043
+      }
+    ]
+  },
+  {
+    "number": "21324",
+    "name": "123 Sesame Street",
+    "theme": "Ideas",
+    "year": 2020,
+    "pieces": 1367,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6345380.pdf",
+        "size": 91658038
+      }
+    ]
+  },
+  {
+    "number": "31172",
+    "name": "Record Player with Flowers",
+    "theme": "Creator",
+    "year": 2025,
+    "pieces": 366,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6569391.pdf",
+        "size": 31770891
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6569392.pdf",
+        "size": 13631041
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6569393.pdf",
+        "size": 15592351
+      }
+    ]
+  },
+  {
+    "number": "40530",
+    "name": "Jane Goodall Tribute",
+    "theme": "Other",
+    "year": 2022,
+    "pieces": 276,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6405967.pdf",
+        "size": 22951448
+      }
+    ]
+  },
+  {
+    "number": "40699",
+    "name": "Retro Record Player",
+    "theme": "Other",
+    "year": 2024,
+    "pieces": 310,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6536621.pdf",
+        "size": 21125670
       }
     ]
   },
@@ -43,6 +158,83 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6599619.pdf",
         "size": 11639314
+      }
+    ]
+  },
+  {
+    "number": "41682",
+    "name": "Heartlake City School",
+    "theme": "Friends",
+    "year": 2021,
+    "pieces": 605,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6366474.pdf",
+        "size": 52192882
+      }
+    ]
+  },
+  {
+    "number": "41714",
+    "name": "Andrea's Theater School",
+    "theme": "Friends",
+    "year": 2022,
+    "pieces": 1154,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6416162.pdf",
+        "size": 93553653
+      }
+    ]
+  },
+  {
+    "number": "42096",
+    "name": "Porsche 911 RSR",
+    "theme": "Technic",
+    "year": 2019,
+    "pieces": 1580,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6314566.pdf",
+        "size": 122705741
+      }
+    ]
+  },
+  {
+    "number": "42604",
+    "name": "Heartlake City Shopping Mall",
+    "theme": "Friends",
+    "year": 2024,
+    "pieces": 1237,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6493646.pdf",
+        "size": 64666549
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6493647.pdf",
+        "size": 33790933
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6493648.pdf",
+        "size": 56701766
+      }
+    ]
+  },
+  {
+    "number": "42621",
+    "name": "Heartlake City Hospital",
+    "theme": "Friends",
+    "year": 2024,
+    "pieces": 1045,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6493657.pdf",
+        "size": 11200417
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6527360.pdf",
+        "size": 144124919
       }
     ]
   },
@@ -68,6 +260,90 @@
     ]
   },
   {
+    "number": "43179",
+    "name": "Mickey Mouse & Minnie Mouse Buildable Characters",
+    "theme": "Disney",
+    "year": 2020,
+    "pieces": 1739,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6329231.pdf",
+        "size": 34582354
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6329240.pdf",
+        "size": 33935682
+      }
+    ]
+  },
+  {
+    "number": "60204",
+    "name": "City Hospital",
+    "theme": "City",
+    "year": 2018,
+    "pieces": 861,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6245955.pdf",
+        "size": 4597515
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6245957.pdf",
+        "size": 4731960
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6245959.pdf",
+        "size": 6675080
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6245961.pdf",
+        "size": 8226146
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6245963.pdf",
+        "size": 20300993
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6245966.pdf",
+        "size": 5171774
+      }
+    ]
+  },
+  {
+    "number": "70922",
+    "name": "The Joker Manor",
+    "theme": "The Batman Movie",
+    "year": 2017,
+    "pieces": 3444,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6225845.pdf",
+        "size": 727598263
+      }
+    ]
+  },
+  {
+    "number": "71006",
+    "name": "The Simpsons House",
+    "theme": "The Simpsons",
+    "year": 2014,
+    "pieces": 2523,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6076209.pdf",
+        "size": 11274802
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6076210.pdf",
+        "size": 13353114
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6076212.pdf",
+        "size": 9955625
+      }
+    ]
+  },
+  {
     "number": "71040",
     "name": "The Disney Castle",
     "theme": "Disney",
@@ -77,6 +353,36 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6294332.pdf",
         "size": 242248042
+      }
+    ]
+  },
+  {
+    "number": "71374",
+    "name": "Nintendo Entertainment System",
+    "theme": "Super Mario",
+    "year": 2020,
+    "pieces": 2646,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6336693.pdf",
+        "size": 50519452
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6337188.pdf",
+        "size": 37484189
+      }
+    ]
+  },
+  {
+    "number": "71395",
+    "name": "Super Mario 64 Question Mark Block",
+    "theme": "Super Mario",
+    "year": 2021,
+    "pieces": 2064,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6391602.pdf",
+        "size": 118692439
       }
     ]
   },
@@ -116,6 +422,23 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6142013.pdf",
         "size": 72404600
+      }
+    ]
+  },
+  {
+    "number": "75876",
+    "name": "Porsche 919 Hybrid and 917K Pit Lane",
+    "theme": "Speed Champions",
+    "year": 2016,
+    "pieces": 732,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6167783.pdf",
+        "size": 97421989
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6167784.pdf",
+        "size": 39432405
       }
     ]
   },

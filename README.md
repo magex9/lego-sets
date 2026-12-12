@@ -15,7 +15,7 @@ src/            the builder
   build.py        entry point: parses new/changed PDFs, then writes the site
   legoparse/      PDF → steps, bags and parts (JSON)
   webgen/         JSON → HTML pages; static/ holds the shared CSS and JS
-data/           downloaded caches (Rebrickable tables, minifig pictures). Safe to delete.
+data/           downloaded caches (Rebrickable tables, minifig and part pictures). Safe to delete.
 dist/           the generated website. Safe to delete; ./build.sh recreates it.
 ```
 
@@ -36,7 +36,9 @@ The first run creates `.venv` and installs `requirements.txt`. Options:
 
 ## The site
 - `dist/index.html`: every set, grouped by theme, with its cover (page 1 of the first booklet), name, pieces, pages, bags and minifigures.
-- `dist/sets/<n>/index.html`: set overview, with links to four sections:
+- `dist/sets/<n>/index.html`: set overview. At the bottom: LEGO's description of the set, its specifications (ages,
+  model size, designer, original price, on sale from/to) and useful links (LEGO.com, the instruction PDFs, Brickset,
+  Rebrickable, BrickLink). Links to four sections:
   - **Instructions**: slideshow. The current step is shown large, with upcoming steps as thumbnails along the bottom.
     Use ← → or space to move, P to show the parts for the step, and swipe on a phone. Your place is remembered.
   - **Quick checklist**: one compact list per bag, sorted by colour, laid out to print on few pages
@@ -44,6 +46,12 @@ The first run creates `.venv` and installs `requirements.txt`. Options:
   - **Full checklist**: every step with its picture and parts (name, colour, element and design ID). Ticks are saved.
   - **Re-bag sorter**: for putting a finished set back into its bags for the next builder.
     Search for a piece (or filter by colour) to see which bag(s) it goes into and how many go in each.
+    Click a piece's picture to zoom in (← → for the next piece) and compare its real size with a 2×4 brick.
+    **Group by** any order of colour family (all the blues, all the beiges …), size (tiny 1×1, small 1×2, medium up
+    to 2×4, large up to 4×4 or 16 studs, XL) and style (brick, plate, tile, slope, wedge, bracket, Technic peg …).
+    The **sorting wizard** recommends an order from the set's colours (mostly one colour like Batman or Star Wars:
+    size first; colourful like Friends: colour first; mostly Technic: style first) and walks through one pile at a time.
+    The rules are in `src/webgen/sorting.py`.
 
 Ticks and your place are saved in the browser (localStorage), separately for each set.
 Everything is static, so the site works opened straight from disk or hosted anywhere.
@@ -60,6 +68,11 @@ using your `firebase login`; nothing runs on GitHub.
 - Part names and colours: seed checklist CSVs if present (any `*.csv` with "Element ID" and "Part name" columns), then
   Rebrickable's free data downloads.
 - Set name, year, theme and the minifigure list with pictures: Rebrickable (`sets`, `inventories`, `minifigs`).
+- Description and specifications: Brickset's set page (LEGO.com's product pages refuse scripted requests), fetched
+  once per set and cached in `data/brickset/`.
+- Part pictures on the site: Rebrickable's 500 px LDraw render in the element's colour, else LEGO's 192 px element
+  photo, else the booklet's own (small) parts-index picture. The size gauge uses the booklet picture's size, since
+  the parts index draws every piece at one scale (about 0.8 pt per mm).
   If Rebrickable has no minifigure list for a set, the minifigure parts from the booklet are shown instead.
 
 `dist/sets/<n>/<n>.json` holds the full parsed data: `pieces` (one entry per physical piece, in build order),

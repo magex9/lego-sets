@@ -10,10 +10,14 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 from html import escape
 from pathlib import Path
 
 import pymupdf
+
+from . import sorting
+from .brickset import Brickset
 
 STATIC = Path(__file__).parent / "static"
 SECTIONS = [
@@ -74,13 +78,55 @@ def add_pdf_index(slides: list[dict], js: dict, books: int) -> None:
         prev = s["page"]
 
 
-def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb) -> dict:
+INDEX_DPI = 300   # legoparse renders the parts-index pictures at this, with 1 pt of margin
+
+
+def index_size(path: Path) -> list[float] | None:
+    """Size (pt) of a part's picture in the booklet's parts index, read from the PNG header.
+
+    The index draws every part at one scale (about 0.8 pt per mm in every booklet so far),
+    so this is what the size gauge on the page compares against a 2x4 brick."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+        w, h = struct.unpack(">II", head[16:24])
+    except (OSError, struct.error):
+        return None
+    return [round(w * 72 / INDEX_DPI - 2, 1), round(h * 72 / INDEX_DPI - 2, 1)]
+
+
+def collect_part_images(out_dir: Path, js: dict, rb) -> dict[str, str]:
+    """Sharp part pictures from Rebrickable, copied into sets/<n>/parts/ (element ID -> path)."""
+    found = rb.part_images(sorted(js["parts"]))
+    dest = out_dir / "parts"
+    if dest.exists():
+        shutil.rmtree(dest)
+    if found:
+        dest.mkdir()
+    for src in found.values():
+        shutil.copy2(src, dest / src.name)
+    return {eid: f"parts/{src.name}" for eid, src in found.items()}
+
+
+def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb,
+             out_dir: Path, hires: dict[str, str]) -> dict:
     parts = {}
     colours = {}
     for eid, d in js["parts"].items():
         c = d.get("lego_colour") or d.get("bricklink_colour")
+        pic = d.get("picture_file")
         parts[eid] = {"n": d.get("part_name") or "Unknown part", "c": c, "bl": d.get("bricklink_colour"),
-                      "d": d.get("design_id"), "img": d.get("picture_file"), "q": d.get("index_qty")}
+                      "d": d.get("design_id"), "img": pic, "q": d.get("index_qty")}
+        if eid in hires:
+            parts[eid]["hi"] = hires[eid]
+        if pic and (sz := index_size(out_dir / pic)):
+            parts[eid]["sz"] = sz
+        # for grouping in the re-bag sorter: style and size class (index into sorting.SIZES)
+        name = parts[eid]["n"]
+        parts[eid]["st"] = sorting.style(name, rb.part_cat(d.get("rebrickable_part")))
+        sc = sorting.size_class(name, parts[eid].get("sz"))
+        if sc is not None:
+            parts[eid]["sc"] = sc
         if c and c not in colours:
             colours[c] = rb.colour_hex(d.get("bricklink_colour")) or rb.colour_hex(c) or "#999999"
 
@@ -132,7 +178,10 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb)
         "year": info.get("year"), "theme": info.get("theme"),
         "pieces": s["index_piece_count"], "pages": pages, "books": books,
         "bagCount": s["bag_count"], "generated": s["generated"],
-        "minifigs": figs, "colours": colours, "parts": parts, "bags": bags, "slides": slides,
+        "minifigs": figs, "colours": colours, "parts": parts,
+        "families": {c: sorting.family(c, h) for c, h in colours.items()},
+        "groups": {"size": sorting.SIZES, "sizeHint": sorting.SIZE_HINTS, "style": sorting.STYLES,
+                   "colour": sorting.FAMILIES}, "bags": bags, "slides": slides,
         "checks": {"index": js["checks"]["index_total"], "checklist": js["checks"]["checklist_total"],
                    "mismatch": len(js["checks"]["elements_not_matching_index"]),
                    "lowConfidence": len(js["checks"]["low_confidence_matches"])},
@@ -316,7 +365,61 @@ def index_html(sets: list[dict]) -> str:
     return page("LEGO sets", body, 0, "home")
 
 
-def set_index_html(d: dict) -> str:
+LEGO_SEARCH = "https://www.lego.com/en-us/search?q={num}"
+LEGO_INSTRUCTIONS = "https://www.lego.com/en-us/service/building-instructions/{num}"
+SPEC_LABELS = {"Year released": "Released", "Launch/exit": "On sale", "Age range": "Ages",
+               "Minifigs": "Minifigures", "RRP": "Original price"}
+
+
+def retired(about: dict) -> str | None:
+    """Brickset's exit date ("01 Jun 09 - 31 Dec 11" -> "31 Dec 11"); None while still on sale."""
+    m = re.search(r"-\s*(\d{1,2} \w{3} \d{2})\s*$", about.get("specs", {}).get("Launch/exit", ""))
+    return m.group(1) if m else None
+
+
+def about_html(d: dict, about: dict, booklets: list[dict], rb_set: str) -> str:
+    """Bottom of a set's page: LEGO's description, the specifications and useful links."""
+    num = d["num"]
+    specs = dict(about.get("specs") or {})
+    if "Subtheme" in specs:
+        specs["Theme"] = f"{specs.get('Theme') or d.get('theme') or ''} · {specs.pop('Subtheme')}".strip(" ·")
+    if "Launch/exit" in specs:
+        specs["Launch/exit"] = specs["Launch/exit"].replace("{t.b.a}", "still on sale")
+    rows = [("Set number", num)] + [(SPEC_LABELS.get(k, k), v) for k, v in specs.items()]
+    if not about:
+        rows += [("Theme", d.get("theme")), ("Released", d.get("year")), ("Pieces", f"{d['pieces']:,}")]
+    rows += [("Bags", d["bagCount"] or "–"),
+             ("Booklets", f"{d['books']} · {d['pages']} pages" if d["books"] > 1 else f"{d['pages']} pages")]
+    spec_dl = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in rows if v)
+    desc = about.get("description") or ""
+    desc_block = (f'<div class="about-desc">{desc}<p class="muted small">Description from LEGO, via '
+                  f'<a href="{e(about["url"])}">Brickset</a>.</p></div>') if desc else ""
+
+    gone = retired(about)
+    links = [(LEGO_SEARCH.format(num=num), "Find it on LEGO.com",
+              f"Retired {gone}, so LEGO.com may no longer list it." if gone else "Opens LEGO.com's search, which leads to the product page."),
+             (LEGO_INSTRUCTIONS.format(num=num), "Building instructions on LEGO.com", "LEGO's page with every booklet for this set.")]
+    for i, b in enumerate(booklets, 1):
+        size = f", {b['size'] / 1e6:.0f} MB" if b.get("size") else ""
+        name = f"Booklet {i} of {len(booklets)}" if len(booklets) > 1 else "Instruction booklet"
+        links.append((b["url"], f"{name} (PDF{size})", "Download straight from LEGO."))
+    if about.get("url"):
+        links.append((about["url"], "Brickset", "Specifications, reviews, prices and pictures."))
+    links += [(f"https://rebrickable.com/sets/{rb_set}/", "Rebrickable", "Full parts list, and other models you can build from these parts."),
+              (f"https://www.bricklink.com/v2/catalog/catalogitem.page?S={rb_set}", "BrickLink", "Buy missing parts, or check what the set sells for.")]
+    link_list = "".join(f'<li><a href="{e(u)}" target="_blank" rel="noopener">{e(t)}</a><span class="muted small">{e(n)}</span></li>'
+                        for u, t, n in links)
+    return f"""
+  <section class="about">
+    <h2>About this set</h2>
+    <div class="about-grid">{desc_block}
+      <dl class="specs">{spec_dl}</dl>
+    </div>
+  </section>
+  <section><h2>Useful links</h2><ul class="links">{link_list}</ul></section>"""
+
+
+def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = (), rb_set: str = "") -> str:
     tiles = "".join(f"""
     <a class="tile tile-{sid}" href="{sid}.html"><h3>{title}</h3><p>{desc}</p></a>""" for sid, title, desc in SECTIONS)
     figs = ""
@@ -357,6 +460,7 @@ def set_index_html(d: dict) -> str:
   </section>
   {figs}
   <section><h2>Bags</h2><ul class="bag-list">{bags}</ul></section>
+  {about_html(d, about or {}, list(booklets), rb_set or f"{d['num']}-1")}
 </main>"""
     return page(f"{d['num']} {d['name']}", body, 2, "set", look=lego_look(d))
 
@@ -380,6 +484,7 @@ def section_html(d: dict, sid: str, title: str) -> str:
 def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest: dict | None = None) -> None:
     """manifest: sets.json entries keyed by set number; its name/theme/year win over Rebrickable's."""
     manifest = manifest or {}
+    brickset = Brickset(rb.dir.parent, log)
     (dist / "assets").mkdir(parents=True, exist_ok=True)
     for f in STATIC.iterdir():
         shutil.copy2(f, dist / "assets" / f.name)
@@ -397,13 +502,17 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
         if info.get("theme"):
             info["theme"] = info["theme"].split(" / ")[0]     # top-level Rebrickable theme
         info.update({k: v for k, v in manifest.get(num, {}).items() if k in ("name", "theme", "year") and v})
-        d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb)
+        d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb,
+                     out, collect_part_images(out, js, rb))
         made = render_pages(pdfs, out, d["slides"])
         if made:
             log(f"{num}: rendered {made} full pages")
         (out / "data.js").write_text("window.SET = " + json.dumps(d, ensure_ascii=False, separators=(",", ":"))
                                      + ";\n", encoding="utf-8")
-        (out / "index.html").write_text(set_index_html(d), encoding="utf-8")
+        rb_set = info.get("rebrickable_set") or f"{num}-1"
+        about = brickset.info(rb_set)
+        (out / "index.html").write_text(set_index_html(d, about, manifest.get(num, {}).get("booklets") or [], rb_set),
+                                        encoding="utf-8")
         for sid, title, _ in SECTIONS:
             (out / f"{sid}.html").write_text(section_html(d, sid, title), encoding="utf-8")
         summaries.append(d)

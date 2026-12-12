@@ -16,8 +16,9 @@
   };
   const part = (eid) => P[eid] || { n: `Element ${eid}`, c: null };
   const sw = (c) => c ? `<span class="swatch" style="background:${esc(S.colours[c] || "#ccc")}"></span>` : "";
-  const pimg = (eid, cls = "pimg") => part(eid).img
-    ? `<img class="${cls}" loading="lazy" src="${esc(part(eid).img)}" alt="">` : `<span class="${cls}"></span>`;
+  const picOf = (eid) => part(eid).hi || part(eid).img;   // sharp Rebrickable picture, else the booklet's
+  const pimg = (eid, cls = "pimg") => picOf(eid)
+    ? `<img class="${cls}" loading="lazy" src="${esc(picOf(eid))}" alt="">` : `<span class="${cls}"></span>`;
   const isBag = (k) => /^\d+(\+\d+)*$/.test(k);   // "3", or "3+4" for bags opened together
   const bagLabel = (k) => isBag(k) ? (k.includes("+") ? `Bags ${k.replace(/\+/g, " + ")}` : `Bag ${k}`)
     : ({ main: "Build", minifig: "Minifigure parts", extra: "Extras / spares" }[k] || k);
@@ -30,6 +31,83 @@
     return `${p.n} ${p.c || ""} ${p.bl || ""} ${eid} ${p.d || ""}`.toLowerCase().includes(q);
   };
   const colourOrder = (a, b) => (part(a).c || "~").localeCompare(part(b).c || "~") || part(a).n.localeCompare(part(b).n);
+
+  // ------------------------------------------------------------ part zoom (click a picture)
+  /* Size gauge: the booklet's parts index draws every piece at one scale (about 0.8 pt per mm),
+     and part.sz is its picture's size there in pt. The sharp pictures are fitted to a square
+     frame, so their longer side stands for the longer side of the booklet picture. */
+  const REF = { src: "../../assets/ref-2x4.png", w: 36.2, h: 26.8 };   // a 2x4 brick in the index
+  const PT_PER_CM = 8;
+  let zoomDlg = null;
+  function gaugeHtml(eid) {
+    const p = part(eid);
+    if (!p.sz) return "";
+    const [w, h] = p.sz;
+    const side = p.hi ? Math.max(w, h) : null;            // square frame of the sharp picture
+    const k = Math.min(3.2, 230 / Math.max(side || w, REF.w));   // px per pt
+    const px = (v) => `${Math.round(v * k)}px`;
+    const piece = p.hi ? `<img src="${esc(p.hi)}" alt="" style="width:${px(side)};height:${px(side)}">`
+      : `<img src="${esc(p.img)}" alt="" style="width:${px(w)};height:${px(h)}">`;
+    return `<div class="gauge">
+      <h3>Real size, compared</h3>
+      <div class="gauge-row">
+        <figure>${piece}<figcaption>This piece</figcaption></figure>
+        <figure><img src="${REF.src}" alt="" style="width:${px(REF.w)};height:${px(REF.w)}"><figcaption>2×4 brick</figcaption></figure>
+      </div>
+      <div class="ruler" style="width:${px(PT_PER_CM)}"></div><span class="muted small">1 cm</span>
+      <p class="muted small">Both drawn at the same scale (a 2×4 brick is 32 × 16 mm, 9.6 mm tall).
+        Approximate: worked out from the booklet's parts list.</p>
+    </div>`;
+  }
+  /* list: the element IDs shown on the page, for ← → ; where(eid): extra HTML, e.g. which bags */
+  function zoomPart(eid, list = [eid], where = () => "") {
+    if (!zoomDlg) {
+      zoomDlg = document.createElement("dialog");
+      zoomDlg.className = "zoom";
+      document.body.appendChild(zoomDlg);
+      zoomDlg.addEventListener("click", (ev) => {
+        if (ev.target === zoomDlg) zoomDlg.close();                 // click on the backdrop
+        const pic = ev.target.closest(".zoom-pic");
+        if (pic) {                                                   // zoom in on the spot clicked
+          const r = pic.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+          pic.classList.toggle("big");
+          pic.scrollLeft = fx * pic.scrollWidth - (ev.clientX - r.left);
+          pic.scrollTop = fy * pic.scrollHeight - (ev.clientY - r.top);
+        }
+        const nav = ev.target.closest("[data-go]");
+        if (nav) zoomDlg.go(+nav.dataset.go);
+        if (ev.target.closest(".zclose")) zoomDlg.close();
+      });
+      zoomDlg.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowLeft") zoomDlg.go(-1);
+        if (ev.key === "ArrowRight") zoomDlg.go(1);
+      });
+    }
+    const show = (id) => {
+      const p = part(id), i = list.indexOf(id);
+      const ids = [p.c && `${sw(p.c)} ${esc(p.c)}`, `Element ${esc(id)}`, p.d && `Design ${esc(p.d)}`].filter(Boolean);
+      zoomDlg.innerHTML = `
+        <button class="zclose" title="Close (Esc)" aria-label="Close">✕</button>
+        <div class="zoom-body">
+          <div class="zoom-pic" title="Click to zoom in or out">${picOf(id)
+            ? `<img src="${esc(picOf(id))}" alt="${esc(p.n)}">` : `<span class="muted">No picture</span>`}</div>
+          <div class="zoom-info">
+            <h2>${esc(shortName(p.n))}</h2>
+            <p class="zoom-ids">${ids.join(" · ")}</p>
+            ${where(id)}
+            ${gaugeHtml(id)}
+            ${p.hi && p.img ? `<p class="zoom-book"><img src="${esc(p.img)}" alt=""><span class="muted small">As drawn in the booklet</span></p>` : ""}
+          </div>
+        </div>
+        ${list.length > 1 ? `<div class="zoom-nav">
+          <button data-go="-1" ${i <= 0 ? "disabled" : ""}>‹ Prev</button>
+          <span class="muted small">${i + 1} of ${list.length}</span>
+          <button data-go="1" ${i >= list.length - 1 ? "disabled" : ""}>Next ›</button></div>` : ""}`;
+      zoomDlg.go = (d) => { const j = list.indexOf(id) + d; if (j >= 0 && j < list.length) show(list[j]); };
+    };
+    show(eid);
+    if (!zoomDlg.open) zoomDlg.showModal();
+  }
 
   // ------------------------------------------------------------ instructions slideshow
   function instructions() {
@@ -349,42 +427,119 @@
   }
 
   // ------------------------------------------------------------ re-bag sorter
+  /* Pieces are grouped by up to three keys, in the order picked (colour family, size class, style),
+     e.g. colour → size → style for a colourful Friends set, size → style → colour for an all-black
+     Batman one. The wizard recommends an order from the set's colour mix and then walks through the
+     first key's groups one pile at a time. */
   function rebag() {
     const done = store.get("rebag", {});
-    let q = "", colour = null, onlyBag = null, hideDone = store.get("rebag-hide", false);
+    const G = S.groups || { size: [], sizeHint: [], style: [], colour: [] };
+    const view = store.get("rebag-view", {});          // {order, wiz: null | -1 (intro) | step}
+    let q = "", pick = null, onlyBag = null, hideDone = store.get("rebag-hide", false);
 
     // element -> [[bag, qty], ...]
     const dests = {};
     for (const b of S.bags) for (const [eid, qty] of b.parts) (dests[eid] = dests[eid] || []).push([b.key, qty]);
-    const eids = Object.keys(dests).sort(colourOrder);
-    const colourOf = (eid) => part(eid).c || "Unknown";
+    const eids = Object.keys(dests);
     const k = (eid, bag) => `${eid}:${bag}`;
-    // with a bag selected, everything (counts, colours, "sorted") is about that bag only
+    // with a bag selected, everything (counts, groups, "sorted") is about that bag only
     const inBag = (eid) => !onlyBag || dests[eid].some(([b]) => b === onlyBag);
     const qtyHere = (eid) => onlyBag ? (dests[eid].find(([b]) => b === onlyBag) || [0, 0])[1]
       : sum(dests[eid].map((d) => d[1]));
+    const qtyDone = (eid) => sum(dests[eid].filter(([b]) => (!onlyBag || b === onlyBag) && done[k(eid, b)]).map((d) => d[1]));
     const rowDone = (eid) => onlyBag ? !!done[k(eid, onlyBag)] : dests[eid].every(([b]) => done[k(eid, b)]);
-    function colourCounts() {
-      const n = {};
-      eids.filter(inBag).forEach((eid) => { n[colourOf(eid)] = (n[colourOf(eid)] || 0) + qtyHere(eid); });
-      return n;
+
+    // the three ways to group: value of a piece, and the order of the values
+    const famOf = (c) => (S.families || {})[c] || "Other";
+    const DIM = {
+      colour: { label: "Colour", of: (eid) => famOf(part(eid).c), list: G.colour },
+      size: { label: "Size", of: (eid) => part(eid).sc != null ? G.size[part(eid).sc] : "Unknown size", list: G.size },
+      style: { label: "Style", of: (eid) => part(eid).st || "Other", list: G.style },
+    };
+    const rank = (d, v) => { const i = DIM[d].list.indexOf(v); return i < 0 ? 99 : i; };
+    const PLANS = {
+      "colour,size,style": "Colour → size → style", "colour,style,size": "Colour → style → size",
+      "size,style,colour": "Size → style → colour", "size,colour,style": "Size → colour → style",
+      "style,size,colour": "Style → size → colour", "style,colour,size": "Style → colour → size",
+    };
+
+    // what suits this set: one colour (family) dominating → size first; lots of Technic → style first
+    function recommend() {
+      const fam = {}, sty = {};
+      let total = 0;
+      for (const eid of eids) {
+        const n = sum(dests[eid].map((d) => d[1]));
+        total += n;
+        fam[DIM.colour.of(eid)] = (fam[DIM.colour.of(eid)] || 0) + n;
+        sty[DIM.style.of(eid)] = (sty[DIM.style.of(eid)] || 0) + n;
+      }
+      const fams = Object.entries(fam).sort((a, b) => b[1] - a[1]).map(([f, n]) => [f, n / total]);
+      const [f1, p1] = fams[0] || ["", 0], [f2, p2] = fams[1] || ["", 0];
+      const technic = sum(Object.entries(sty).filter(([s]) => /Technic|Peg/.test(s)).map(([, n]) => n)) / total;
+      const pct = (p) => `${Math.round(p * 100)}%`;
+      let order, why;
+      if (technic >= 0.25) {
+        order = ["style", "size", "colour"];
+        why = `${pct(technic)} of the pieces are Technic pins, axles and beams. Separate those out by style first; they all look alike in colour.`;
+      } else if (p1 >= 0.4 || (p1 + p2 >= 0.6 && fams.length <= 6)) {
+        order = ["size", "style", "colour"];
+        const what = p1 >= 0.4 ? `${pct(p1)} ${f1.toLowerCase()}` : `${pct(p1 + p2)} ${f1.toLowerCase()} and ${f2.toLowerCase()}`;
+        why = `This set is mostly one colour (${what}), so colour won't split the pile much. Sort by size, then by style.`;
+      } else {
+        order = ["colour", "size", "style"];
+        why = `This set is colourful: no colour family is more than ${pct(p1)} of it. Splitting into colour families first gives small piles that are quick to search.`;
+      }
+      return { order, why, fams, total };
     }
-    const allCounts = colourCounts();
-    const colours = Object.keys(allCounts).sort((a, b) => allCounts[b] - allCounts[a]);
+    const rec = recommend();
+    let order = PLANS[(view.order || []).join(",")] ? view.order : rec.order;
+    let wiz = view.wiz ?? null;
+    const save = () => store.set("rebag-view", { order, wiz });
 
     app.innerHTML = `
+      <div id="wiz" class="wiz no-print"></div>
       <div class="toolbar no-print">
-        <input type="search" id="q" placeholder="Pick up a piece, type its name, colour or ID…" size="38" autofocus>
+        <button id="wizbtn" class="primary">🧭 Sorting wizard</button>
+        <label>Group by <select id="order">${Object.entries(PLANS).map(([v, t]) =>
+          `<option value="${v}">${t}${v === rec.order.join(",") ? " (recommended)" : ""}</option>`).join("")}</select></label>
+        <input type="search" id="q" placeholder="Pick up a piece, type its name, colour, style or ID…" size="34">
         <label><input type="checkbox" id="hide" ${hideDone ? "checked" : ""}> Hide sorted</label>
         <span class="grow"></span>
         <button id="print">Print</button><button id="reset">Start over</button>
       </div>
-      <p class="muted small no-print">Sorting a pile back into bags for the next builder: find each piece, then tap the bag button once it's in that bag.
+      <p class="muted small no-print" id="help">Sorting a pile back into bags for the next builder: find each piece, then tap the bag button once it's in that bag.
         Highlighted pieces all go into a single bag. Tap a bag below to see only its parts; hover a piece for its name.</p>
       <div class="bagtiles no-print" id="tiles"></div>
       <div class="chips no-print" id="chips"></div>
       <div id="list"></div>`;
     const $ = (id) => document.getElementById(id);
+
+    // groups of the first key, with piece counts, in the current bag
+    function groups() {
+      const n = {}, left = {};
+      eids.filter(inBag).forEach((eid) => {
+        const v = DIM[order[0]].of(eid);
+        n[v] = (n[v] || 0) + qtyHere(eid);
+        left[v] = (left[v] || 0) + qtyHere(eid) - qtyDone(eid);
+      });
+      return Object.keys(n).sort((a, b) => rank(order[0], a) - rank(order[0], b)).map((v) => ({ v, n: n[v], left: left[v] }));
+    }
+    // the wizard's steps: biggest pieces first when sorting by size (the pile shrinks fast and
+    // the small ones are easier to see), otherwise the biggest piles first
+    function steps() {
+      const g = groups();
+      return order[0] === "size" ? g.reverse() : order[0] === "colour" ? g.sort((a, b) => b.n - a.n) : g;
+    }
+    // a few swatches for a colour family: the exact colours in it
+    function famSwatches(fam, ids) {
+      const cs = [...new Set(ids.map((eid) => part(eid).c).filter((c) => c && famOf(c) === fam))];
+      return `<span class="famsw" title="${esc(cs.join(", "))}">${cs.slice(0, 6).map(sw).join("")}</span>`;
+    }
+    const groupLabel = (d, v, ids) => {
+      if (d === "colour") return `${famSwatches(v, ids)} ${esc(v)}`;
+      if (d === "size") { const i = G.size.indexOf(v); return `${esc(v)}${i >= 0 ? ` <span class="muted small">(${esc(G.sizeHint[i])})</span>` : ""}`; }
+      return esc(v);
+    };
 
     function tiles() {
       $("tiles").innerHTML = S.bags.map((b) => {
@@ -394,11 +549,80 @@
       }).join("");
     }
     function chips() {
-      const n = colourCounts();     // only the colours in the selected bag
-      if (colour && !n[colour]) colour = null;
-      $("chips").innerHTML = colours.filter((c) => n[c]).map((c) =>
-        `<button class="chip${colour === c ? " on" : ""}" data-c="${esc(c)}">${sw(c)} ${esc(c)} <span class="muted">${n[c]}</span></button>`).join("");
+      const g = groups();
+      if (pick && !g.some((x) => x.v === pick)) pick = null;
+      $("chips").innerHTML = wiz != null ? "" : `<span class="muted small">${DIM[order[0]].label}:</span> ` + g.map(({ v, n, left }) =>
+        `<button class="chip${pick === v ? " on" : ""}${left ? "" : " alldone"}" data-c="${esc(v)}">${
+          order[0] === "colour" ? famSwatches(v, eids.filter(inBag)) : ""} ${esc(v)} <span class="muted">${n}</span></button>`).join("");
     }
+
+    function wizard() {
+      const box = $("wiz");
+      document.body.classList.toggle("wiz-on", wiz != null);
+      $("wizbtn").hidden = wiz != null;
+      $("help").hidden = wiz != null;
+      if (wiz == null) { box.innerHTML = ""; return; }
+      const st = steps();
+      if (wiz >= 0 && !st.length) wiz = -1;
+      if (wiz >= st.length) wiz = st.length;
+      const bar = rec.fams.map(([f, p]) =>
+        `<span style="flex:${p};background:${esc(S.colours[eids.map((e) => part(e).c).find((c) => c && famOf(c) === f)] || "#999")}" title="${esc(f)} ${Math.round(p * 100)}%"></span>`).join("");
+      const head = `<div class="wiz-head"><b>🧭 Sorting wizard</b>${onlyBag ? ` <span class="muted">· ${esc(bagLabel(onlyBag))} only</span>` : ""}
+        <span class="grow"></span><button id="wizexit">Close wizard</button></div>`;
+      if (wiz === -1) {
+        const how = {
+          colour: "Spread the pile out and sweep the pieces into colour families: a bowl or tray each for the blues, the beiges, the greens… Then take one family at a time.",
+          size: "Start with the biggest pieces: they're easy to spot and the pile shrinks fast. Work down to the tiny ones last.",
+          style: "Pull out one kind of piece at a time: Technic pins (pegs), axles and connectors first, then bricks, plates, tiles and slopes.",
+        };
+        box.innerHTML = `${head}
+          <div class="colourbar" title="Colour families in this set">${bar}</div>
+          <p class="muted small">${rec.fams.slice(0, 5).map(([f, p]) => `${esc(f)} ${Math.round(p * 100)}%`).join(" · ")}</p>
+          <p><b>Recommended: ${esc(PLANS[rec.order.join(",")])}.</b> ${esc(rec.why)}</p>
+          <div class="wiz-plans">${["colour", "size", "style"].map((d) => {
+            const o = d === rec.order[0] ? rec.order : Object.keys(PLANS).find((p) => p.startsWith(d)).split(",");
+            return `<button class="wiz-plan${order[0] === d ? " on" : ""}" data-o="${o.join(",")}"><b>${esc(PLANS[o.join(",")])}</b>${
+              d === rec.order[0] ? ' <span class="rec">recommended</span>' : ""}<span class="muted small">${esc(how[d])}</span></button>`;
+          }).join("")}</div>
+          <p class="muted small">Each step shows one pile (${esc(DIM[order[0]].label.toLowerCase())} group), split by ${
+            esc(DIM[order[1]].label.toLowerCase())}, then ordered by ${esc(DIM[order[2]].label.toLowerCase())}. Tap a bag to sort just that bag.</p>
+          <div class="wiz-nav"><span class="grow"></span><button class="primary" data-step="0">Start: ${st.length} steps →</button></div>`;
+        return;
+      }
+      if (wiz === st.length) {
+        const left = sum(st.map((s) => s.left));
+        box.innerHTML = `${head}<p class="wiz-big">${left ? `${left} pieces still to sort.` : "All sorted. 🎉"}</p>
+          <p class="muted">${left ? "Steps with pieces left:" : "Every piece is back in its bag."}</p>
+          <div class="chips">${st.map((s, i) => `<button class="chip${s.left ? "" : " alldone"}" data-step="${i}">${esc(s.v)} <span class="muted">${s.left ? `${s.left} left` : "✓"}</span></button>`).join("")}</div>
+          <div class="wiz-nav"><button data-step="${st.length - 1}">← Back</button><span class="grow"></span><button data-step="-1">Change the plan</button></div>`;
+        return;
+      }
+      const s = st[wiz], ids = eids.filter((eid) => inBag(eid) && DIM[order[0]].of(eid) === s.v);
+      const bags = [...new Set(ids.flatMap((eid) => dests[eid].map(([b]) => b)))].filter((b) => !onlyBag || b === onlyBag);
+      const verb = {
+        colour: `Pull every ${s.v.toLowerCase().replace(/s\b/g, "").replace(" & ", " or ")} piece out of the pile`,
+        size: `Pick out every ${s.v.toLowerCase()} piece`,
+        style: `Pick out every ${s.v.toLowerCase()} piece`,
+      }[order[0]];
+      const pctDone = s.n ? Math.round((s.n - s.left) / s.n * 100) : 100;
+      box.innerHTML = `${head}
+        <div class="wiz-step"><span class="muted small">Step ${wiz + 1} of ${st.length}</span>
+          <h2>${groupLabel(order[0], s.v, ids)}</h2>
+          <p>${esc(verb)}: <b>${s.n} pieces</b> of ${ids.length} kinds. Split them by ${esc(DIM[order[1]].label.toLowerCase())} (the headings below), then put each into its bag.
+            <span class="muted">They go into ${bags.length === 1 ? esc(bagLabel(bags[0])) : `${bags.length} bags`}.</span></p>
+          <div class="progress"><span style="width:${pctDone}%"></span></div>
+          <p class="muted small">${s.n - s.left} of ${s.n} sorted${s.left ? "" : " ✓ This pile is done."}</p></div>
+        <div class="wiz-nav"><button data-step="${wiz - 1}">← ${wiz ? "Back" : "Plan"}</button>
+          <span class="chips">${st.map((x, i) => `<button class="dot${i === wiz ? " on" : ""}${x.left ? "" : " alldone"}" data-step="${i}" title="${esc(x.v)}: ${x.left} left"></button>`).join("")}</span>
+          <button class="${s.left ? "" : "primary"}" data-step="${wiz + 1}">${wiz + 1 < st.length ? `Next: ${esc(st[wiz + 1].v)} →` : "Finish →"}</button></div>`;
+    }
+    // which first-key group the list shows: the wizard's step, else the chip picked
+    const current = () => {
+      if (wiz == null) return pick;
+      const st = steps();
+      return wiz >= 0 && wiz < st.length ? st[wiz].v : "\u0000none";
+    };
+
     const MAX_BUTTONS = 3;   // more bags than this: collapse into "7 bags ×12" (tap to open)
     function destBtn(eid, b, qty, text) {
       return `<button class="${done[k(eid, b)] ? "done" : ""}" data-b="${esc(b)}">${text} <small>×${qty}</small></button>`;
@@ -420,26 +644,49 @@
     }
     function cardHtml(eid) {
       const p = part(eid), single = dests[eid].length === 1;
-      const tip = [p.n, p.c, `Element ${eid}`, p.d && `Design ${p.d}`].filter(Boolean).join(" · ");
+      const tip = [p.n, p.c, p.st, p.sc != null && G.size[p.sc], `Element ${eid}`, p.d && `Design ${p.d}`].filter(Boolean).join(" · ");
       return `<div class="rb-card${single ? " single" : ""}${rowDone(eid) ? " done" : ""}" data-e="${eid}" title="${esc(tip)}">
-        ${pimg(eid, "")}<div class="rb-meta"><b>×${qtyHere(eid)}</b><span class="muted">${eid}</span></div>${destHtml(eid)}</div>`;
+        <button class="rb-pic" title="Zoom in and see its real size">${pimg(eid, "")}</button><div class="rb-meta"><b>×${qtyHere(eid)}</b>${sw(p.c)}<span class="muted">${eid}</span></div>${destHtml(eid)}</div>`;
     }
+    const findable = (eid) => matches(eid, q) || `${part(eid).st || ""} ${DIM.size.of(eid)} ${DIM.colour.of(eid)}`.toLowerCase().includes(q);
+    // last key, then exact colour (shades side by side), size, name
+    const cardOrder = (a, b) => rank(order[2], DIM[order[2]].of(a)) - rank(order[2], DIM[order[2]].of(b))
+      || rank("colour", DIM.colour.of(a)) - rank("colour", DIM.colour.of(b))
+      || (part(a).c || "~").localeCompare(part(b).c || "~")
+      || (part(a).sc ?? 9) - (part(b).sc ?? 9) || part(a).n.localeCompare(part(b).n);
+    const groupBy = (ids, d) => {
+      const m = new Map();
+      [...ids].sort((a, b) => rank(d, DIM[d].of(a)) - rank(d, DIM[d].of(b)))
+        .forEach((eid) => { const v = DIM[d].of(eid); if (!m.has(v)) m.set(v, []); m.get(v).push(eid); });
+      return [...m];
+    };
+    const stats = (ids) => `${ids.length} kinds · ${sum(ids.map(qtyHere))} pcs`;
+    let shown = [];
     function list() {
-      const shown = eids.filter((eid) => matches(eid, q)
-        && (!colour || colourOf(eid) === colour)
+      const cur = current();
+      const ids = eids.filter((eid) => (!q || findable(eid))
+        && (!cur || DIM[order[0]].of(eid) === cur)
         && inBag(eid)
         && (!hideDone || !rowDone(eid)));
-      const byColour = {};
-      shown.forEach((eid) => { (byColour[colourOf(eid)] = byColour[colourOf(eid)] || []).push(eid); });
-      $("list").innerHTML = colours.filter((c) => byColour[c]).map((c) =>
-        `<section class="rb-group"><h2>${sw(c)} ${esc(c)} <span class="muted small">${byColour[c].length} types · ${
-          sum(byColour[c].map(qtyHere))} pcs</span></h2>
-          <div class="rb-grid">${byColour[c].map(cardHtml).join("")}</div></section>`).join("")
-        || `<p class="empty">${hideDone && !q ? "Everything is sorted. 🎉" : "No parts match."}</p>`;
+      shown = [];
+      const html = groupBy(ids, order[0]).map(([v, g1]) => {
+        const subs = groupBy(g1, order[1]).map(([w, g2]) => {
+          g2.sort(cardOrder); shown.push(...g2);
+          return `<h3 class="rb-sub">${groupLabel(order[1], w, g2)} <span class="muted small">${stats(g2)}</span></h3>
+            <div class="rb-grid">${g2.map(cardHtml).join("")}</div>`;
+        }).join("");
+        return `<section class="rb-group">${wiz != null ? "" : `<h2>${groupLabel(order[0], v, g1)} <span class="muted small">${stats(g1)}</span></h2>`}${subs}</section>`;
+      }).join("");
+      $("list").innerHTML = html || (cur === "\u0000none" ? ""
+        : `<p class="empty">${hideDone && !q ? (cur ? "This pile is sorted. 🎉" : "Everything is sorted. 🎉") : "No parts match."}</p>`);
     }
-    const render = () => { tiles(); chips(); list(); };
+    const render = () => { $("order").value = order.join(","); tiles(); chips(); wizard(); list(); };
 
+    const whereHtml = (eid) => `<p class="zoom-where">${dests[eid].map(([b, n]) =>
+      `<span class="${done[k(eid, b)] ? "done" : ""}">${esc(bagLabel(b))} <b>×${n}</b></span>`).join("")}</p>`;
     $("list").addEventListener("click", (ev) => {
+      const pic = ev.target.closest(".rb-pic");
+      if (pic) { zoomPart(pic.closest(".rb-card").dataset.e, shown, whereHtml); return; }
       const b = ev.target.closest(".dest button");
       if (!b) return;
       const card = b.closest(".rb-card"), eid = card.dataset.e, key = k(eid, b.dataset.b);
@@ -447,10 +694,21 @@
       store.set("rebag", done);
       b.classList.toggle("done", !!done[key]);
       card.classList.toggle("done", rowDone(eid));
-      tiles();
+      tiles(); chips(); wizard();
     });
+    $("wiz").addEventListener("click", (ev) => {
+      const t = ev.target.closest("[data-step],[data-o],#wizexit");
+      if (!t) return;
+      if (t.id === "wizexit") wiz = null;
+      else if (t.dataset.o) order = t.dataset.o.split(",");
+      else wiz = +t.dataset.step;
+      save(); render();
+      if (t.dataset.step) $("wiz").scrollIntoView({ block: "nearest" });
+    });
+    $("wizbtn").onclick = () => { wiz = -1; pick = null; save(); render(); };
+    $("order").onchange = (ev) => { order = ev.target.value.split(","); pick = null; if (wiz > 0) wiz = 0; save(); render(); };
     $("tiles").onclick = (ev) => { const t = ev.target.closest(".bagtile"); if (t) { onlyBag = onlyBag === t.dataset.b ? null : t.dataset.b; render(); } };
-    $("chips").onclick = (ev) => { const c = ev.target.closest(".chip"); if (c) { colour = colour === c.dataset.c ? null : c.dataset.c; render(); } };
+    $("chips").onclick = (ev) => { const c = ev.target.closest(".chip"); if (c) { pick = pick === c.dataset.c ? null : c.dataset.c; render(); } };
     $("q").oninput = (ev) => { q = ev.target.value.trim().toLowerCase(); list(); };
     $("hide").onchange = (ev) => { hideDone = ev.target.checked; store.set("rebag-hide", hideDone); list(); };
     $("print").onclick = () => window.print();
@@ -458,6 +716,7 @@
       if (confirm("Clear all sorted marks?")) { for (const x in done) delete done[x]; store.set("rebag", done); render(); }
     };
     render();
+    if (wiz == null) $("q").focus();
   }
 
   ({ instructions, "checklist-short": quick, "checklist-full": full, rebag }[document.body.dataset.page] || (() => {}))();

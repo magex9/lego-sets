@@ -18,7 +18,7 @@ import pymupdf
 
 from . import sorting
 from .brickset import Brickset
-from .ldraw import LDraw, candidates
+from .ldraw import LDraw, candidates, extent
 
 STATIC = Path(__file__).parent / "static"
 SECTIONS = [
@@ -596,6 +596,9 @@ def add_models(d: dict, nums: dict[str, tuple], ld: LDraw, dist: Path) -> int:
         if not (dest / src.name).exists():
             shutil.copy2(src, dest / src.name)
         p["m"] = src.stem
+        # how long it is, in studs (the size bar's bumps): its longest side, studs on top not counted
+        x, y, z = extent(src)
+        p["ln"] = max(1, round(max(x, z, y - 4) / 20))
         found += 1
     return found
 

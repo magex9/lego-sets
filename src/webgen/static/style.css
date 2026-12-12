@@ -110,16 +110,50 @@ section { margin-bottom: 30px; }
 @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
 
 /* ---------- section pages ---------- */
+/* the page bar is a baseplate in the theme's colour (--accent); the title is a smooth tile on it,
+   the section links are bricks with studs (--brick, the current one --brick-on) */
 .bar {
+  --plate: var(--accent); --brick: #f4f4f2; --brick-ink: #1d1d1b; --brick-on: #c91a09; --brick-on-ink: #fff;
   position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px;
-  padding: 8px 16px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  padding: 10px 16px 9px; flex-wrap: wrap; color: var(--accent-ink);
+  background-color: var(--plate);
+  background-image:
+    radial-gradient(circle at 11px 10px, rgba(255,255,255,.28) 0 4.5px, transparent 5px),
+    radial-gradient(circle at 12.5px 12.5px, rgba(0,0,0,.20) 0 5.5px, transparent 6px);
+  background-size: 22px 22px;
+  border-bottom: 4px solid color-mix(in srgb, var(--plate), #000 28%);
+  box-shadow: 0 2px 6px rgba(0,0,0,.18);
 }
-.bar .back { font-size: 1.3rem; }
-.bar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tabs { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
-.tabs a { text-decoration: none; padding: .3em .7em; border-radius: 7px; font-size: .9rem; color: var(--muted); }
-.tabs a:hover { background: var(--soft); color: var(--ink); }
-.tabs a[aria-current] { background: var(--ink); color: var(--card); }
+.bar .back { display: grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
+  text-decoration: none; font-size: 1.2rem; font-weight: 700; background: var(--brick); color: var(--brick-ink);
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), inset 0 0 0 5px color-mix(in srgb, var(--brick), #000 6%), 0 2px 2px rgba(0,0,0,.3); }
+.bar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  padding: .3em .8em; border-radius: 4px; background: var(--plate); color: var(--accent-ink);
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.3); }
+.bar-title .muted { color: inherit; opacity: .7; }
+.tabs { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; padding-top: 6px; }
+.tabs a {
+  --b: var(--brick); position: relative; text-decoration: none; padding: .35em .85em .45em; font-size: .9rem; font-weight: 600;
+  border-radius: 3px 3px 2px 2px; background: var(--b); color: var(--brick-ink);
+  box-shadow: inset 0 -4px 0 rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.5), 0 2px 2px rgba(0,0,0,.28);
+  transition: transform .1s;
+}
+.tabs a::before {   /* the studs: one every 22px, shaded like a cylinder */
+  content: ""; position: absolute; left: 4px; right: 4px; top: -5px; height: 5px; border-radius: 2px 2px 0 0;
+  background-image: linear-gradient(90deg, transparent 4px, color-mix(in srgb, var(--b), #000 22%) 4px,
+    color-mix(in srgb, var(--b), #fff 45%) 8px, var(--b) 12px, color-mix(in srgb, var(--b), #000 25%) 17px, transparent 17px);
+  background-size: 21px 100%; background-repeat: space no-repeat;
+}
+.tabs a:hover { transform: translateY(-2px); }
+.tabs a[aria-current] { --b: var(--brick-on); color: var(--brick-on-ink); }
+.bar .theme-label { color: var(--accent-ink); }
+@media (max-width: 600px) {
+  .bar { gap: 8px 10px; padding: 8px 10px; }
+  .tabs { margin-left: 0; gap: 5px; }
+  .tabs a { font-size: .8rem; padding: .3em .55em .4em; }
+}
+.bar .theme-label select { background: var(--brick); color: var(--brick-ink); border-color: rgba(0,0,0,.25);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.14); }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 0; }
 .toolbar label { display: inline-flex; gap: 5px; align-items: center; font-size: .9rem; }
 .toolbar .grow, .wiz-head .grow, .wiz-nav .grow { flex: 1; }
@@ -159,7 +193,7 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 .pv-top .muted { color: #bbb; }
 .pv-top a { color: #fff; font-size: .9rem; }
 .pageview img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; background: #fff; border-radius: 4px; cursor: zoom-out; }
-.panel { width: clamp(320px, 30vw, 440px); background: var(--card); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
+.panel { width: clamp(320px, max(30vw, calc(var(--pp-w, 132px) + 220px)), 75vw); background: var(--card); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
 .panel[hidden] { display: none; }
 .panel h3 { font-size: .95rem; }
 .panel ul { list-style: none; padding: 0; margin: 0; }
@@ -167,7 +201,8 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 .panel li b { min-width: 2.2em; }
 /* parts for the step: big picture, big colour square, studs and a size bar; tap for the zoom */
 .panel li.pp { align-items: stretch; gap: 10px; padding: 8px 0; font-size: .88rem; cursor: zoom-in; }
-.pp-pic { flex: 0 0 132px; height: 120px; padding: 0; border: 0; border-radius: 8px; background: var(--rb-bg, #e8eaed); cursor: zoom-in; }
+.tsize input { width: 110px; vertical-align: middle; }
+.pp-pic { flex: 0 0 var(--pp-w, 132px); height: calc(var(--pp-w, 132px) * .91); padding: 0; border: 0; border-radius: 8px; background: var(--rb-bg, #e8eaed); cursor: zoom-in; }
 .pp-pic img { width: 100%; height: 100%; object-fit: contain; display: block; mix-blend-mode: var(--rb-blend, multiply); }
 .pp:hover .pp-pic { outline: 2px solid var(--accent); }
 .pp-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -176,13 +211,20 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 .pp-name { font-weight: 600; line-height: 1.25; }
 .pp-col { display: flex; align-items: center; gap: 7px; color: var(--muted); }
 .pp-sw { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 6px; border: 1px solid rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
-.sizebar { position: relative; height: 10px; background: var(--soft); border-radius: 5px; margin-top: auto; margin-bottom: 16px; }
-.sb-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); opacity: .65; border-radius: 5px; }
-.sb-ref { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
-.sb-label { position: absolute; left: 0; top: 12px; font-size: .72rem; color: var(--muted); white-space: nowrap; }
+/* size bar: a plate in the piece's colour, one stud per stud of length, on a faint 10-stud track */
+.sizebar { --c: var(--soft); position: relative; height: 14px; margin-top: auto; margin-bottom: 16px; max-width: 260px; }
+.sizebar::before, .sb-plate { position: absolute; left: 0; bottom: 0; height: 8px; border-radius: 2px; }
+.sizebar::before { content: ""; right: 0; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+.sb-plate { --n: 1; width: calc(var(--n) * 10%); background: var(--c);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent); }
+.sb-plate::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; height: 5px;
+  background-image: linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--c), #000 35%) 20%,
+    color-mix(in srgb, var(--c), #fff 50%) 38%, var(--c) 58%, color-mix(in srgb, var(--c), #000 35%) 80%, transparent 80%);
+  background-size: calc(100% / var(--n)) 100%; border-radius: 2px 2px 0 0; }
+.sb-label { position: absolute; left: 0; top: 16px; font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .pp .studs { flex-direction: column; align-items: flex-end; }
 .strip { display: flex; gap: 8px; padding: 8px 12px; background: #26282a; overflow-x: auto; scrollbar-width: thin; }
-.strip button { flex: 0 0 auto; width: 150px; height: 96px; padding: 0; border: 2px solid transparent; border-radius: 6px; background: #d9dfe3; overflow: hidden; position: relative; }
+.strip button { flex: 0 0 auto; width: calc(var(--pp-w, 132px) * 1.14); height: calc(var(--pp-w, 132px) * .73); padding: 0; border: 2px solid transparent; border-radius: 6px; background: #d9dfe3; overflow: hidden; position: relative; }
 .strip button img { width: 100%; height: 100%; object-fit: contain; }
 .strip button.cur { border-color: var(--accent); }
 .strip button.past { opacity: .45; }
@@ -192,7 +234,7 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 @media (max-width: 760px) {
   .panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; box-shadow: -4px 0 16px rgba(0,0,0,.2); }
   .show-mid { position: relative; }
-  .strip button { width: 104px; height: 68px; }
+  .strip button { width: calc(var(--pp-w, 132px) * .79); height: calc(var(--pp-w, 132px) * .52); }
 }
 
 /* ---------- quick checklist (print-first) ---------- */
@@ -442,6 +484,7 @@ ul.links a { font-weight: 600; }
   background-size: 250px 250px, 250px 250px, 250px 250px, 250px 250px, 250px 250px, 250px 250px, 100% 100%, 100% 100%;
   background-attachment: fixed;
 }
+:root[data-theme=starwars] .bar { --brick: #d9dde4; --brick-on: #0e1320; --brick-on-ink: #ffe81f; }
 :root[data-theme=starwars] h1, :root[data-theme=starwars] .theme-head { letter-spacing: .08em; text-transform: uppercase; }
 :root[data-theme=starwars] .site-head h1 { color: var(--accent); }
 
@@ -463,6 +506,7 @@ ul.links a { font-weight: 600; }
   background-size: 220px 180px, 100% 100%;
   background-attachment: fixed;
 }
+:root[data-theme=batman] .bar { --brick: #3a3f47; --brick-ink: #ececea; --brick-on: #111214; --brick-on-ink: #f5c518; }
 :root[data-theme=batman] h1, :root[data-theme=batman] .theme-head { letter-spacing: .04em; text-transform: uppercase; font-weight: 400; }
 :root[data-theme=batman] .site-head { border-bottom: 3px solid var(--accent); margin-bottom: 14px; }
 
@@ -484,6 +528,7 @@ ul.links a { font-weight: 600; }
   background-size: 160px 160px, 100% 100%;
   background-attachment: fixed;
 }
+:root[data-theme=friends] .bar { --brick-on: #17a398; }
 :root[data-theme=friends] .site-head h1 { color: var(--accent); }
 :root[data-theme=friends] .tile { border-top-width: 6px; }
 
@@ -505,6 +550,7 @@ ul.links a { font-weight: 600; }
   background-size: 200px 200px, 100% 100%;
   background-attachment: fixed;
 }
+:root[data-theme=hp] .bar { --brick: #fbf4e2; --brick-ink: #2b1d14; --brick-on: #d3a625; --brick-on-ink: #2b1d14; }
 :root[data-theme=hp] .site-head h1 { color: var(--accent); }
 :root[data-theme=hp] .site-head { border-bottom: 2px solid #d3a625; margin-bottom: 14px; }
 :root[data-theme=hp] .card, :root[data-theme=hp] .tile { border-color: #cfb27a; }

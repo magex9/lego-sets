@@ -69,16 +69,15 @@
     return `<div class="studs" title="${a}×${b}: ${a * b} stud${a * b > 1 ? "s" : ""}">${row.repeat(a)}</div>`;
   }
 
-  /* how big a piece is next to a 2×4 brick: a bar as long as its picture in the booklet's parts index
-     (everything is drawn at one scale there), with a mark where a 2×4 brick would end */
-  const SCALE_MAX = 110;   // pt: about the longest pieces (6×12 plate ~101)
+  /* how long a piece is, as a LEGO plate in the piece's colour with one bump per stud (1 to 10),
+     on a faint 10-stud track. Length: its 3D model's longest side (part.ln), else its footprint. */
   function sizeBar(p) {
-    if (!p.sz) return "";
-    const side = Math.max(...p.sz), pct = (v) => `${Math.min(100, 100 * v / SCALE_MAX).toFixed(1)}%`;
-    const fp = p.fp ? `${p.fp[0]}×${p.fp[1]}` : "";
-    return `<div class="sizebar" title="Length compared with a 2×4 brick (approximate)">
-      <span class="sb-fill" style="width:${pct(side)}"></span><span class="sb-ref" style="left:${pct(36.2)}"></span>
-      <span class="sb-label">${fp ? `${esc(fp)} · ` : ""}${side > 40 ? "longer than" : side > 32 ? "about" : "shorter than"} a 2×4</span></div>`;
+    const n = p.ln || (p.fp ? Math.max(...p.fp) : 0);
+    if (!n) return "";
+    const fp = p.fp ? `${p.fp[0]}×${p.fp[1]} · ` : "";
+    return `<div class="sizebar" title="How long the piece is, in studs (a 2×4 brick is 4 long)">
+      <span class="sb-plate" style="--n:${Math.min(n, 10)};--c:${esc(S.colours[p.c] || "#9aa0a6")}"></span>
+      <span class="sb-label">${esc(fp)}${n} stud${n > 1 ? "s" : ""} long${n > 10 ? " (more than shown)" : ""}</span></div>`;
   }
 
   // ------------------------------------------------------------ part zoom (click a picture)
@@ -185,6 +184,10 @@
     let i = clamp(Number.isFinite(fromHash) ? fromHash - 1 : store.get("slide", 0));
     let showParts = !S.legacy && store.get("parts", window.innerWidth > 900);   // scanned pages: no parts per page
     const steps = slides.filter((s) => s.t === "step").length;
+    // thumbnail size (the parts panel and the strip), the same on every set
+    let thumb = prefs.get("thumb", 132);
+    const applyThumb = () => document.documentElement.style.setProperty("--pp-w", `${thumb}px`);
+    applyThumb();
     const bagStarts = slides.map((s, n) => [s, n]).filter(([s]) => s.t === "bag");
 
     app.innerHTML = `
@@ -195,6 +198,8 @@
         ${bagStarts.length ? `<select id="bagsel" title="Jump to bag">${bagStarts.map(([s, n]) =>
           `<option value="${n}">${esc(bagLabel(s.bag))}</option>`).join("")}</select>` : ""}
         <span class="grow"></span>
+        <label class="small tsize" title="Size of the part pictures and the step pictures along the bottom">Thumbnails
+          <input type="range" id="tsize" min="70" max="260" step="10" value="${thumb}"></label>
         <button id="pg" class="pg" title="Show the whole booklet page (F)"></button>
         <button id="ptoggle" title="Parts for this step (P)">Parts</button>
       </div>
@@ -291,6 +296,7 @@
     }
     const go = (n) => { const m = clamp(n); if (m !== i) { i = m; render(); } };
 
+    $("tsize").oninput = (ev) => { thumb = +ev.target.value; prefs.set("thumb", thumb); applyThumb(); };
     $("prev").onclick = () => go(i - 1);
     $("next").onclick = () => go(i + 1);
     if (S.legacy) $("ptoggle").hidden = true;

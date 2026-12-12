@@ -245,3 +245,14 @@ def candidates(*nums: str | None) -> list[str]:
             if c and c not in out and re.fullmatch(r"[0-9a-z_-]+", c):
                 out.append(c)
     return out
+
+
+def extent(path: Path) -> tuple[float, float, float]:
+    """A cached mesh's size in LDU (20 per stud): width, height (studs included), depth."""
+    data = path.read_bytes()
+    nv, _, _, npal, _ = struct.unpack_from("<IIIHH", data, 4)
+    scale = struct.unpack_from("<f", data, 32)[0]
+    off = 36 + npal * 4 + (-(npal * 4) % 4)
+    pos = np.frombuffer(data, "<i2", nv * 3, off).reshape(-1, 3) * (scale / 32767)
+    x, y, z = np.ptp(pos, axis=0).tolist()
+    return x, y, z

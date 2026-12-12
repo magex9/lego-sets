@@ -65,7 +65,13 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     instructions, dist, data = ROOT / "instructions", ROOT / "dist", ROOT / "data"
+    manifest = {}
+    if (ROOT / "sets.json").exists():
+        manifest = {str(x["number"]): x for x in json.loads((ROOT / "sets.json").read_text(encoding="utf-8"))}
+    legacy = {n for n, x in manifest.items() if x.get("legacy")}
     sets = find_sets(instructions)
+    # legacy sets need no booklet: their checklist comes from Rebrickable's inventory
+    sets = sorted(sets + [(n, []) for n in legacy - {n for n, _ in sets}])
     if not sets:
         print(f"no PDFs in {instructions}", file=sys.stderr)
         return 1
@@ -75,6 +81,8 @@ def main(argv=None) -> int:
         for num, pdfs in sets:
             out = dist / "sets" / num
             if args.only and num not in args.only:
+                continue
+            if num in legacy:            # scanned or missing booklets: shown page by page, not parsed
                 continue
             if args.force or args.only or needs_parse(num, pdfs, out):
                 todo.append((num, pdfs, out))
@@ -87,9 +95,6 @@ def main(argv=None) -> int:
         print("all sets up to date (use --force to re-parse)")
 
     print("\n== website")
-    manifest = {}
-    if (ROOT / "sets.json").exists():
-        manifest = {str(x["number"]): x for x in json.loads((ROOT / "sets.json").read_text(encoding="utf-8"))}
     build_site(dist, sets, Rebrickable(data, log), log, manifest)
     print(f"\nopen {dist / 'index.html'}")
     return 0

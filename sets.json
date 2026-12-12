@@ -1,10 +1,20 @@
 [
   {
+    "number": "6080",
+    "name": "King's Castle",
+    "theme": "Castle",
+    "year": 1984,
+    "pieces": 679,
+    "legacy": true,
+    "booklets": []
+  },
+  {
     "number": "7641",
     "name": "City Corner",
     "theme": "City",
     "year": 2009,
     "pieces": 483,
+    "legacy": true,
     "booklets": [
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/4560080.pdf",
@@ -15,6 +25,15 @@
         "size": 6561299
       }
     ]
+  },
+  {
+    "number": "8860",
+    "name": "Car Chassis",
+    "theme": "Technic",
+    "year": 1980,
+    "pieces": 676,
+    "legacy": true,
+    "booklets": []
   },
   {
     "number": "10295",
@@ -47,6 +66,23 @@
       {
         "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6536295.pdf",
         "size": 3926583
+      }
+    ]
+  },
+  {
+    "number": "10355",
+    "name": "Blacktron Renegade",
+    "theme": "Icons",
+    "year": 2025,
+    "pieces": 1151,
+    "booklets": [
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6553152.pdf",
+        "size": 13824097
+      },
+      {
+        "url": "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6553153.pdf",
+        "size": 38220270
       }
     ]
   },

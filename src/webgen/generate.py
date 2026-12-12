@@ -39,13 +39,23 @@ BAG_RE = re.compile(r"^\d+(\+\d+)*$")   # "3", or "3+4" for bags opened together
 def node_key(node: dict) -> str:
     if node["bag"] is None:
         return "main"
-    return "+".join(str(n) for n in node.get("bags") or [node["bag"]])
+    return "+".join(str(n) for n in sorted(node.get("bags") or [node["bag"]]))
 
 
 def bag_label(k: str) -> str:
+    """"3" -> "Bag 3"; "1+2+3+5" (bags opened together) -> "Bags 1–3, 5". Kept in step with app.js."""
     if not BAG_RE.match(k):
         return BAG_LABEL[k]
-    return f"Bags {k.replace('+', ' + ')}" if "+" in k else f"Bag {k}"
+    nums = sorted(int(n) for n in k.split("+"))
+    if len(nums) == 1:
+        return f"Bag {nums[0]}"
+    runs = []
+    for n in nums:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return "Bags " + ", ".join(f"{a}–{b}" if b > a + 1 else f"{a}, {b}" if b > a else f"{a}" for a, b in runs)
 
 
 def bag_key(p: dict, keys: dict) -> str:
@@ -127,6 +137,8 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb,
         sc = sorting.size_class(name, parts[eid].get("sz"))
         if sc is not None:
             parts[eid]["sc"] = sc
+        if fp := sorting.footprint(name):          # studs across x along: drawn as bumps on the card
+            parts[eid]["fp"] = list(fp)
         if c and c not in colours:
             colours[c] = rb.colour_hex(d.get("bricklink_colour")) or rb.colour_hex(c) or "#999999"
 
@@ -197,7 +209,7 @@ def page_file(book: int, page: int) -> str:
     return f"pages/k{book}_p{page:03d}.jpg"
 
 
-def render_pages(pdfs: list[Path], out: Path, slides: list[dict]) -> int:
+def render_pages(pdfs: list[Path], out: Path, slides: list[dict], dpi: int = PAGE_DPI) -> int:
     """Render every booklet page that has a slide, unless already rendered from the same PDF."""
     made = 0
     docs: dict[int, pymupdf.Document] = {}
@@ -209,7 +221,7 @@ def render_pages(pdfs: list[Path], out: Path, slides: list[dict]) -> int:
         if book not in docs:
             docs[book] = pymupdf.open(pdf)
         path.parent.mkdir(parents=True, exist_ok=True)
-        docs[book][page - 1].get_pixmap(dpi=PAGE_DPI).save(path, jpg_quality=72)
+        docs[book][page - 1].get_pixmap(dpi=dpi).save(path, jpg_quality=78 if dpi > PAGE_DPI else 72)
         made += 1
     return made
 
@@ -242,6 +254,78 @@ def collect_minifigs(num: str, out_dir: Path, js: dict, rb) -> list[dict]:
                 figs.append({"name": p.get("part_name") or x["element_id"], "qty": x["qty"],
                              "img": p.get("picture_file"), "id": x["element_id"], "part": True})
     return figs
+
+
+# ------------------------------------------------------------------ legacy sets
+LEGACY_DPI = 150   # a scanned page is the instructions themselves, so sharper than PAGE_DPI
+
+
+def legacy_data(num: str, info: dict, figs: list[dict], pdfs: list[Path], rb, out: Path) -> dict:
+    """A set whose booklets can't be parsed (old, scanned, or none at all).
+
+    The checklist is Rebrickable's parts inventory, all in one group since old sets had no
+    numbered bags; the instructions are the scanned pages, one slide each."""
+    rb_set = info.get("rebrickable_set") or f"{num}-1"
+    inv_figs = [{"fig_num": f["id"], "qty": f["qty"]} for f in figs if not f.get("part")]
+    rows = rb.set_parts(rb_set, inv_figs)
+    parts, colours, pics = {}, {}, {}
+    groups: dict[str, dict[str, int]] = {}
+    for r in rows:
+        key = rb.element_for(r["part"], r["color_id"]) or f"{r['part']}-{r['color_id']}"
+        if key not in parts:
+            name = rb.part_names.get(r["part"]) or r["part"]
+            parts[key] = {"n": name, "c": r["color"], "bl": r["color"], "d": r["part"],
+                          "st": sorting.style(name, rb.part_cat(r["part"]))}
+            if (sc := sorting.size_class(name, None)) is not None:
+                parts[key]["sc"] = sc
+            if fp := sorting.footprint(name):
+                parts[key]["fp"] = list(fp)
+            pics[key] = r["img"]
+        if r["color"] and r["color"] not in colours:
+            colours[r["color"]] = rb.colour_hex(r["color"]) or "#999999"
+        g = "extra" if r["spare"] else "minifig" if r["fig"] else "main"
+        groups.setdefault(g, {})
+        groups[g][key] = groups[g].get(key, 0) + r["qty"]
+
+    # pictures: the element's sharp render if it has an element ID, else Rebrickable's inventory picture
+    found = rb.part_images([k for k in parts if k.isdigit()])
+    for key in parts:
+        if key not in found and (src := rb.image_from(key, pics[key])):
+            found[key] = src
+    dest = out / "parts"
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    for key, src in found.items():
+        shutil.copy2(src, dest / src.name)
+        parts[key]["hi"] = f"parts/{src.name}"
+
+    labels = {"main": "All pieces", "minifig": "Minifigure parts", "extra": "Spare pieces"}
+    bags = [{"key": g, "label": labels[g], "pieces": sum(groups[g].values()),
+             "parts": sorted(([k, q] for k, q in groups[g].items()),
+                             key=lambda x: (parts[x[0]]["c"] or "", parts[x[0]]["n"]))}
+            for g in ("main", "minifig", "extra") if g in groups]
+
+    slides, pages = [], 0
+    for b, pdf in enumerate(pdfs, 1):
+        n = len(pymupdf.open(pdf))
+        slides += [{"t": "step", "bag": "main", "step": pages + p, "pdf": b, "page": p,
+                    "img": page_file(b, p), "x": 1, "parts": []} for p in range(1, n + 1)]
+        pages += n
+    if pdfs:
+        render_cover(pdfs[0], out / "cover.jpg")
+    elif info.get("img_url") and (src := rb.image_from(f"set-{rb_set}", info["img_url"])):
+        shutil.copy2(src, out / "cover.jpg")
+    pieces = sum(b["pieces"] for b in bags if b["key"] != "extra")
+    return {
+        "num": num, "name": info.get("name") or f"Set {num}", "year": info.get("year"), "theme": info.get("theme"),
+        "legacy": True, "pieces": pieces, "pages": pages, "books": len(pdfs), "bagCount": 0, "generated": "",
+        "minifigs": figs, "colours": colours, "parts": parts, "bags": bags, "slides": slides,
+        "families": {c: sorting.family(c, h) for c, h in colours.items()},
+        "groups": {"size": sorting.SIZES, "sizeHint": sorting.SIZE_HINTS, "style": sorting.STYLES,
+                   "colour": sorting.FAMILIES},
+        "checks": {"index": pieces, "checklist": pieces, "mismatch": 0, "lowConfidence": 0},
+    }
 
 
 # ------------------------------------------------------------------ HTML
@@ -318,6 +402,13 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "other"
 
 
+LEGACY_NOTE = "Legacy set: no numbered bags, so all pieces are in one checklist (from Rebrickable's inventory)"
+
+
+def legacy_badge(d: dict) -> str:
+    return f'<span class="legacy-badge" title="{LEGACY_NOTE}">Legacy</span>' if d.get("legacy") else ""
+
+
 def card_html(d: dict) -> str:
     pre = f"sets/{d['num']}/"
     figs_note = sum(f["qty"] for f in d["minifigs"] if not f.get("part"))
@@ -326,11 +417,11 @@ def card_html(d: dict) -> str:
 <a class="card" href="{pre}index.html">
   <div class="cover"><img loading="lazy" src="{pre}cover.jpg" alt="Cover of {e(d['name'])}"></div>
   <div class="card-body">
-    <div class="eyebrow">{eyebrow}</div>
+    <div class="eyebrow">{eyebrow}{legacy_badge(d)}</div>
     <h2>{e(d['name'])}</h2>
     <dl class="stats">
       <div><dt>Pieces</dt><dd>{d['pieces']:,}</dd></div>
-      <div><dt>Pages</dt><dd>{d['pages']}</dd></div>
+      <div><dt>Pages</dt><dd>{d['pages'] or '–'}</dd></div>
       <div><dt>Bags</dt><dd>{d['bagCount'] or '–'}</dd></div>
       <div><dt>Minifigs</dt><dd>{figs_note or '–'}</dd></div>
     </dl>
@@ -389,7 +480,8 @@ def about_html(d: dict, about: dict, booklets: list[dict], rb_set: str) -> str:
     if not about:
         rows += [("Theme", d.get("theme")), ("Released", d.get("year")), ("Pieces", f"{d['pieces']:,}")]
     rows += [("Bags", d["bagCount"] or "–"),
-             ("Booklets", f"{d['books']} · {d['pages']} pages" if d["books"] > 1 else f"{d['pages']} pages")]
+             ("Booklets", f"{d['books']} · {d['pages']} pages" if d["books"] > 1
+              else f"{d['pages']} pages" if d["books"] else "None yet")]
     spec_dl = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in rows if v)
     desc = about.get("description") or ""
     desc_block = (f'<div class="about-desc">{desc}<p class="muted small">Description from LEGO, via '
@@ -419,6 +511,16 @@ def about_html(d: dict, about: dict, booklets: list[dict], rb_set: str) -> str:
   <section><h2>Useful links</h2><ul class="links">{link_list}</ul></section>"""
 
 
+def legacy_note(d: dict) -> str:
+    if not d.get("legacy"):
+        return ""
+    book = ("The instructions are the scanned booklet, one page at a time." if d["books"] else
+            f"There's no instruction booklet for it yet: save a scan as <code>instructions/{e(d['num'])}.pdf</code> "
+            f"(or {e(d['num'])}-1.pdf, -2.pdf …) and rebuild.")
+    return (f'<p class="note small"><b>Legacy set.</b> It came without numbered bags, so the checklists list every '
+            f'piece together (from Rebrickable\'s inventory of the set). {book}</p>')
+
+
 def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = (), rb_set: str = "") -> str:
     tiles = "".join(f"""
     <a class="tile tile-{sid}" href="{sid}.html"><h3>{title}</h3><p>{desc}</p></a>""" for sid, title, desc in SECTIONS)
@@ -445,17 +547,17 @@ def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = ()
   <section class="hero">
     <img class="hero-cover" src="cover.jpg" alt="Cover of {e(d['name'])}">
     <div>
-      <div class="eyebrow">{meta_line(d)}</div>
+      <div class="eyebrow">{meta_line(d)}{legacy_badge(d)}</div>
       <h1>{e(d['name'])}</h1>
       <dl class="stats big">
         <div><dt>Pieces</dt><dd>{d['pieces']:,}</dd></div>
-        <div><dt>Pages</dt><dd>{d['pages']}{f" in {d['books']} books" if d['books'] > 1 else ""}</dd></div>
+        <div><dt>Pages</dt><dd>{d['pages'] or '–'}{f" in {d['books']} books" if d['books'] > 1 else ""}</dd></div>
         <div><dt>Bags</dt><dd>{d['bagCount'] or '–'}</dd></div>
-        <div><dt>Steps</dt><dd>{sum(1 for s in d['slides'] if s['t'] == 'step' and 'sub' not in s)}</dd></div>
+        {"" if d.get("legacy") else f"<div><dt>Steps</dt><dd>{sum(1 for s in d['slides'] if s['t'] == 'step' and 'sub' not in s)}</dd></div>"}
       </dl>
       <div class="tiles">{tiles}
       </div>
-      {note}
+      {note}{legacy_note(d)}
     </div>
   </section>
   {figs}
@@ -492,19 +594,25 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
     for num, pdfs in sets:
         out = dist / "sets" / num
         jpath = out / f"{num}.json"
-        if not jpath.exists():
-            log(f"{num}: no parsed data, skipped")
-            continue
-        js = json.loads(jpath.read_text(encoding="utf-8"))
-        pages = render_cover(pdfs[0], out / "cover.jpg")
-        pages += sum(len(pymupdf.open(p)) for p in pdfs[1:])
+        legacy = manifest.get(num, {}).get("legacy") or not jpath.exists()
         info = rb.set_info(num)
         if info.get("theme"):
             info["theme"] = info["theme"].split(" / ")[0]     # top-level Rebrickable theme
         info.update({k: v for k, v in manifest.get(num, {}).items() if k in ("name", "theme", "year") and v})
-        d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb,
-                     out, collect_part_images(out, js, rb))
-        made = render_pages(pdfs, out, d["slides"])
+        if legacy:
+            if not info.get("rebrickable_set"):
+                log(f"{num}: no parsed data and not on Rebrickable, skipped")
+                continue
+            out.mkdir(parents=True, exist_ok=True)
+            d = legacy_data(num, info, collect_minifigs(num, out, {"no_bag": [], "parts": {}}, rb), pdfs, rb, out)
+            made = render_pages(pdfs, out, d["slides"], LEGACY_DPI)
+        else:
+            js = json.loads(jpath.read_text(encoding="utf-8"))
+            pages = render_cover(pdfs[0], out / "cover.jpg")
+            pages += sum(len(pymupdf.open(p)) for p in pdfs[1:])
+            d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb,
+                         out, collect_part_images(out, js, rb))
+            made = render_pages(pdfs, out, d["slides"])
         if made:
             log(f"{num}: rendered {made} full pages")
         (out / "data.js").write_text("window.SET = " + json.dumps(d, ensure_ascii=False, separators=(",", ":"))

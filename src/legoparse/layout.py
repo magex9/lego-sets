@@ -151,7 +151,28 @@ def columns(page: Page, anchors: list[Anchor]) -> float | None:
 
 # ---------------------------------------------------------------- main walk
 
-def bag_previews(pages: list[Page], prof: Profile) -> set[int]:
+def continuation_marks(pages: list[Page], prof: Profile) -> set[int]:
+    """"Continue in book 2": a big "2" by two book icons, at the right of a booklet's last step page.
+
+    It's set in the same type as bag numbers, so taken for "bag 2 starts here" it split the
+    set's bags wrongly. Returns the ids of those spans, to be ignored."""
+    last = {}                       # per booklet: the last page with a step number
+    for pg in pages:
+        if any(INT_RE.match(s.text) and prof.is_("step", s.size) for s in pg.spans):
+            last[pg.book] = max(last.get(pg.book, 0), pg.number)
+    books = {pg.book for pg in pages}
+    out = set()
+    for pg in pages:
+        if pg.book + 1 not in books or pg.number < last.get(pg.book, 10 ** 6) - 1:
+            continue
+        for s in pg.spans:
+            if (INT_RE.match(s.text) and int(s.text) == pg.book + 1 and prof.is_("bag", s.size)
+                    and s.x0 > 0.6 * pg.width):
+                out.add(id(s))
+    return out
+
+
+def bag_previews(pages: list[Page], prof: Profile, ignore: set[int] = frozenset()) -> set[int]:
     """Bag markers on an overview page ("bag 1 builds this, bag 2 this ...") before the first step.
 
     They use the same type as the real bag-start markers, so they are told apart by the number
@@ -164,7 +185,7 @@ def bag_previews(pages: list[Page], prof: Profile) -> set[int]:
         for s in sorted(pg.spans, key=lambda s: s.y0):
             if not INT_RE.match(s.text):
                 continue
-            if prof.is_("bag", s.size):
+            if prof.is_("bag", s.size) and id(s) not in ignore:
                 marks.append((s, first_step is None))
             elif first_step is None and prof.is_("step", s.size):
                 first_step = s
@@ -185,7 +206,10 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
     groups: dict[int, list[int]] = {}
     after_bag = False
     book = 1
-    preview = bag_previews(pages, prof)
+    preview = continuation_marks(pages, prof)
+    preview |= bag_previews(pages, prof, preview)
+    has_bags = any(INT_RE.match(s.text) and prof.is_("bag", s.size) and id(s) not in preview
+                   for pg in pages if not is_index_page(pg, prof) for s in pg.spans)
     last_main: Step | None = None
     pending_subs: list[Step] = []
 
@@ -248,7 +272,8 @@ def build_steps(pages: list[Page], prof: Profile, log) -> tuple[list[Step], list
                                               loose=True)
                     if it.img is not None:
                         taken.add(id(it.img))
-            intro_bag = min(int(b.text) for b in bags) if bags else (bag or 1)
+            # loose parts before the first bag go with bag 1; a set with no numbered bags has none
+            intro_bag = min(int(b.text) for b in bags) if bags else (bag or (1 if has_bags else None))
             st = Step("intro", None, intro_bag, book, pg, None, orphans, counts=False)
             steps.append(st)
 

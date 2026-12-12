@@ -15,7 +15,8 @@ from collections import defaultdict
 from pathlib import Path
 
 RB_URL = "https://cdn.rebrickable.com/media/downloads/{}.csv.gz"
-FILES = ("sets", "themes", "inventories", "inventory_minifigs", "minifigs", "colors", "elements", "parts")
+FILES = ("sets", "themes", "inventories", "inventory_minifigs", "minifigs", "colors", "elements", "parts",
+         "inventory_parts")
 # part pictures, best first: 500 px LDraw render in the element's colour, then LEGO's 192 px element photo
 PART_URLS = ("https://cdn.rebrickable.com/media/parts/ldraw/{color}/{part}.png",
              "https://cdn.rebrickable.com/media/parts/elements/{eid}.jpg")
@@ -51,7 +52,7 @@ class Rebrickable:
                 _fetch(RB_URL.format(name), p, log)
         self.sets, self.themes, self.figs, self.colors = {}, {}, {}, {}
         self.set_inv, self.inv_figs = {}, defaultdict(list)
-        self.elements, self.part_cats = {}, {}
+        self.elements, self.part_cats, self.part_names, self.color_ids = {}, {}, {}, {}
         try:
             for r in _rows(self.dir / "sets.csv.gz"):
                 self.sets[r["set_num"]] = r
@@ -67,10 +68,12 @@ class Rebrickable:
                 self.figs[r["fig_num"]] = r
             for r in _rows(self.dir / "colors.csv.gz"):
                 self.colors[r["name"]] = "#" + r["rgb"]
+                self.color_ids[r["id"]] = r["name"]
             for r in _rows(self.dir / "elements.csv.gz"):
                 self.elements[r["element_id"]] = (r["part_num"], r["color_id"])
             for r in _rows(self.dir / "parts.csv.gz"):
                 self.part_cats[r["part_num"]] = int(r["part_cat_id"])
+                self.part_names[r["part_num"]] = r["name"]
         except FileNotFoundError as e:
             log(f"Rebrickable data missing ({e.filename}); set names/minifigs limited")
 
@@ -118,6 +121,44 @@ class Rebrickable:
         d.mkdir(exist_ok=True)
         p = d / f"{fig['fig_num']}{Path(url).suffix or '.jpg'}"
         if p.exists() and p.stat().st_size > 0:
+            return p
+        return p if _fetch(url, p, self.log) else None
+
+    def set_parts(self, set_num: str, figs: list[dict]) -> list[dict]:
+        """A set's parts inventory (for legacy sets, whose booklets can't be parsed).
+
+        [{"part", "color", "qty", "spare", "fig", "img"}]; "fig" marks parts of the minifigures."""
+        want = {}
+        if inv := self.set_inv.get(set_num):
+            want[inv[1]] = None
+        for f in figs:
+            if inv := self.set_inv.get(f["fig_num"]):
+                want[inv[1]] = f["qty"]
+        out = []
+        for r in _rows(self.dir / "inventory_parts.csv.gz"):
+            if r["inventory_id"] in want:
+                times = want[r["inventory_id"]]
+                out.append({"part": r["part_num"], "color": self.color_ids.get(r["color_id"]),
+                            "color_id": r["color_id"], "qty": int(r["quantity"]) * (times or 1),
+                            "spare": r["is_spare"] == "True", "fig": times is not None, "img": r["img_url"] or None})
+        return out
+
+    def element_for(self, part: str, color_id: str) -> str | None:
+        """An element ID for a part in a colour, if LEGO ever made one."""
+        if not hasattr(self, "_by_part"):
+            self._by_part = {}
+            for eid, pc in sorted(self.elements.items(), key=lambda kv: (len(kv[0]), kv[0]), reverse=True):
+                self._by_part[pc] = eid                      # ends on the shortest (oldest) ID
+        return self._by_part.get((part, color_id))
+
+    def image_from(self, key: str, url: str | None) -> Path | None:
+        """Download a picture once into data/rebrickable/parts/<key>.<ext>."""
+        if not url:
+            return None
+        d = self.dir / "parts"
+        d.mkdir(exist_ok=True)
+        p = d / f"{key}{Path(url.split('?')[0]).suffix or '.jpg'}"
+        if p.exists() and p.stat().st_size:
             return p
         return p if _fetch(url, p, self.log) else None
 

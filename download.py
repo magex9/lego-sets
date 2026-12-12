@@ -11,6 +11,10 @@ The PDFs are too big to commit, so sets.json keeps a pointer to each booklet on 
 
 PDFs you put in instructions/ yourself (<set number>.pdf) are added to sets.json automatically,
 so committing sets.json is enough to get them back on another machine.
+
+Sets lego.com has no booklets for (older sets) are added as "legacy": true with details from
+Rebrickable. The site then builds their checklist from Rebrickable's parts inventory, and shows
+any scans you put in instructions/ page by page.
 Then run ./build.sh to build the website.
 """
 from __future__ import annotations
@@ -31,7 +35,8 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 NAME_RE = re.compile(r"^(\d{3,7})(?:[-_ ].*)?$")
 
 
-FIELDS = ("number", "name", "theme", "year", "pieces", "booklets")
+FIELDS = ("number", "name", "theme", "year", "pieces", "legacy", "booklets")
+REBRICKABLE = ROOT / "data" / "rebrickable"
 
 
 def load() -> dict:
@@ -93,6 +98,26 @@ def lookup(num: str, locale: str) -> dict:
     raise RuntimeError("no instruction booklets listed")
 
 
+def rebrickable_set(num: str) -> dict | None:
+    """Name, theme, year and pieces from Rebrickable's sets table (downloaded by the build)."""
+    import csv
+    import gzip
+    try:
+        with gzip.open(REBRICKABLE / "sets.csv.gz", "rt", encoding="utf-8") as f:
+            row = next((r for r in csv.DictReader(f) if r["set_num"] in (f"{num}-1", num)), None)
+        if not row:
+            return None
+        with gzip.open(REBRICKABLE / "themes.csv.gz", "rt", encoding="utf-8") as f:
+            themes = {r["id"]: r for r in csv.DictReader(f)}
+    except FileNotFoundError:
+        return None
+    t = themes.get(row["theme_id"])
+    while t and t["parent_id"] in themes:          # top-level theme, as on the site
+        t = themes[t["parent_id"]]
+    return {"number": num, "name": row["name"], "theme": t["name"] if t else None,
+            "year": int(row["year"]), "pieces": int(row["num_parts"] or 0), "legacy": True, "booklets": []}
+
+
 def filenames(num: str, n: int) -> list[str]:
     return [f"{num}.pdf"] if n == 1 else [f"{num}-{i}.pdf" for i in range(1, n + 1)]
 
@@ -148,7 +173,20 @@ def main(argv=None) -> int:
         try:
             info = lookup(num, args.locale)
         except Exception as e:
-            print(f"  could not find instructions for {num}: {e}", file=sys.stderr)
+            old = sets.get(num)
+            if old and old.get("legacy"):
+                continue
+            info = rebrickable_set(num) if num in wanted else None
+            if not info:
+                print(f"  could not find instructions for {num}: {e}", file=sys.stderr)
+                continue
+            if old:
+                info.update({k: v for k, v in old.items() if v})   # keep your edits and booklets
+                info["legacy"] = True
+            sets[num] = info
+            changed = True
+            print(f"  not on lego.com: added {info['name']} ({info.get('theme')}, {info.get('year')}) as a legacy set.\n"
+                  f"  Its checklist comes from Rebrickable; put scans in instructions/{num}.pdf for the instructions.")
             continue
         sets[num] = info
         changed = True

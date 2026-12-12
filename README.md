@@ -26,6 +26,13 @@ dist/           the generated website. Safe to delete; ./build.sh recreates it.
 2. Run `./build.sh`. Only new or changed PDFs are parsed; the site is rebuilt every time.
 3. Commit `sets.json`, and run `./deploy.sh` to put the site online at https://mx-legoset.web.app.
 
+### Legacy sets (old sets, no bags, scanned or missing booklets)
+`./download.py 6080` adds a set lego.com has no booklets for as `"legacy": true`, with its name, theme and year from
+Rebrickable. You can also add `"legacy": true` to any set in `sets.json` by hand (7641 has it: its booklets are scans).
+Legacy sets aren't parsed. Their checklists and re-bag sorter use Rebrickable's parts inventory, with every piece in
+one "All pieces" group (spares and minifigure parts listed apart). The instructions are the booklet's pages, one per
+slide: save scans as `instructions/<set>.pdf` (or `-1.pdf`, `-2.pdf` …) and rebuild. They're marked "Legacy" on the site.
+
 `./download.py --dry-run` shows what would be downloaded; `./download.py --refresh` looks every set up again if a link stops working.
 
 The first run creates `.venv` and installs `requirements.txt`. Options:
@@ -51,6 +58,10 @@ The first run creates `.venv` and installs `requirements.txt`. Options:
     to 2×4, large up to 4×4 or 16 studs, XL) and style (brick, plate, tile, slope, wedge, bracket, Technic peg …).
     The **sorting wizard** recommends an order from the set's colours (mostly one colour like Batman or Star Wars:
     size first; colourful like Friends: colour first; mostly Technic: style first) and walks through one pile at a time.
+    Groups are boxed sections with sticky headings; click a heading to collapse it (remembered). Dots above each
+    picture show its studs (2×4 = eight; hollow for tiles and Technic lengths; none over 10). Tap a bag button when
+    all of a piece are in, or − / + to count them one at a time; progress is kept in the browser until **Start over**.
+    A slider sets the picture size and swatches the background behind the pictures (shared by every set).
     The rules are in `src/webgen/sorting.py`.
 
 Ticks and your place are saved in the browser (localStorage), separately for each set.

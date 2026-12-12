@@ -148,6 +148,17 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 .bagcard .bagnum { display: inline-grid; place-items: center; min-width: 110px; padding: 0 16px; box-sizing: border-box; height: 110px; border-radius: 18px; background: var(--bag-bg); border: 3px solid var(--bag-line); color: var(--bag-ink); font-size: 3.4rem; font-weight: 800; margin-bottom: 10px; }
 .bagcard .loose { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
 .bagcard .loose div { display: flex; flex-direction: column; align-items: center; font-size: .8rem; }
+.bagcard .loose.all { gap: 6px; }
+.bagcard .loose.all div { width: 58px; }
+.bagcard .loose.all img { width: 46px; height: 46px; }
+.pg { font-size: .85rem; color: var(--muted); }
+.pageview { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.82); display: flex; flex-direction: column; align-items: center; padding: 10px 16px 16px; }
+.pageview[hidden] { display: none; }
+.pv-top { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 1400px; color: #fff; padding-bottom: 8px; }
+.pv-top .grow { flex: 1; }
+.pv-top .muted { color: #bbb; }
+.pv-top a { color: #fff; font-size: .9rem; }
+.pageview img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; background: #fff; border-radius: 4px; cursor: zoom-out; }
 .panel { width: 290px; background: var(--card); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
 .panel[hidden] { display: none; }
 .panel h3 { font-size: .95rem; }

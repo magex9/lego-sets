@@ -6,6 +6,7 @@ Data is loaded with a <script> tag (not fetch) so the site also works opened fro
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -56,6 +57,23 @@ def bag_key(p: dict, keys: dict) -> str:
 BAG_LABEL = {"minifig": "Minifigure parts", "extra": "Extras / spares", "main": "Build"}
 
 
+def add_pdf_index(slides: list[dict], js: dict, books: int) -> None:
+    """slide["pdf"]: which PDF (1-based) the slide's page is in, for its full-page image.
+
+    Parsed data from before "pdf" was exported only has the parser's booklet count, which also
+    goes up where step numbers restart inside one PDF; there a page number dropping well below the
+    previous one marks the next PDF."""
+    pdfs = [n.get("pdf") for n in js["bags"]] + [st.get("pdf") for n in js["bags"] for st in n["steps"]]
+    if all(pdfs) and all(s.get("pdf") for s in slides):
+        return
+    pdf, prev = 1, 0
+    for s in slides:
+        if s["page"] < prev - 5 and pdf < books:
+            pdf += 1
+        s["pdf"] = pdf
+        prev = s["page"]
+
+
 def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb) -> dict:
     parts = {}
     colours = {}
@@ -91,21 +109,23 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb)
     for node in js["bags"]:
         bkey = node_key(node)
         if node["bag"] is not None:
-            slides.append({"t": "bag", "bag": bkey, "book": node["book"], "page": node["start_page"],
+            slides.append({"t": "bag", "bag": bkey, "book": node["book"], "pdf": node.get("pdf"),
+                           "page": node["start_page"],
                            "loose": plist(node["loose_parts"])})
         for st in node["steps"]:
             merged = plist(st["parts"])
             for sub in st["sub_steps"]:
                 if sub["page"] != st["page"] and sub["image"]:   # on its own page: own slide
                     slides.append({"t": "step", "bag": bkey, "step": st["step"], "sub": sub["sub_step"],
-                                   "book": st["book"], "page": sub["page"], "img": sub["image"],
+                                   "book": st["book"], "pdf": sub.get("pdf"), "page": sub["page"], "img": sub["image"],
                                    "x": sub["multiplier"], "parts": plist(sub["parts"])})
                 else:                                            # drawn inside the step's picture
                     merged += plist(sub["parts"])
             slides.append({"t": "step", "bag": bkey, "step": st["step"], "book": st["book"],
-                           "page": st["page"], "img": st["image"], "x": st["multiplier"],
+                           "pdf": st.get("pdf"), "page": st["page"], "img": st["image"], "x": st["multiplier"],
                            "parts": merged})
 
+    add_pdf_index(slides, js, books)
     s = js["set"]
     return {
         "num": s["set_number"], "name": info.get("name") or s.get("name") or f"Set {s['set_number']}",
@@ -120,6 +140,31 @@ def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb)
 
 
 # ------------------------------------------------------------------ assets per set
+PAGE_DPI = 100   # full pages behind each step ("see the whole page"); ~80 KB each
+
+
+def page_file(book: int, page: int) -> str:
+    """Kept in step with pageImg() in static/app.js."""
+    return f"pages/k{book}_p{page:03d}.jpg"
+
+
+def render_pages(pdfs: list[Path], out: Path, slides: list[dict]) -> int:
+    """Render every booklet page that has a slide, unless already rendered from the same PDF."""
+    made = 0
+    docs: dict[int, pymupdf.Document] = {}
+    for book, page in sorted({(s["pdf"], s["page"]) for s in slides}):
+        pdf = pdfs[book - 1]
+        path = out / page_file(book, page)
+        if path.exists() and path.stat().st_mtime >= pdf.stat().st_mtime:
+            continue
+        if book not in docs:
+            docs[book] = pymupdf.open(pdf)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        docs[book][page - 1].get_pixmap(dpi=PAGE_DPI).save(path, jpg_quality=72)
+        made += 1
+    return made
+
+
 def render_cover(pdf: Path, out: Path, width_px=900) -> int:
     """Title page of the first booklet as cover.jpg. Returns that booklet's page count."""
     doc = pymupdf.open(pdf)
@@ -168,13 +213,22 @@ def lego_look(d: dict) -> str:
     return ""
 
 
+def asset_version() -> str:
+    """Short hash of static/, added to asset URLs so browsers never mix old and new files."""
+    h = hashlib.sha1()
+    for f in sorted(STATIC.iterdir()):
+        h.update(f.name.encode()); h.update(f.read_bytes())
+    return h.hexdigest()[:8]
+
+
 THEME_SLOT = '<div class="theme-slot no-print"></div>'
 
 
 def page(title: str, body: str, depth: int, page_id: str = "", scripts: list[str] = (),
          look: str = "") -> str:
     up = "../" * depth
-    tags = "".join(f'\n<script src="{s}"></script>' for s in scripts)
+    v = asset_version()
+    tags = "".join(f'\n<script src="{s}{f"?v={v}" if "assets/" in s else ""}"></script>' for s in scripts)
     lego = f' data-lego="{look}"' if look else ""
     return f"""<!DOCTYPE html>
 <html lang="en"{lego}>
@@ -182,8 +236,8 @@ def page(title: str, body: str, depth: int, page_id: str = "", scripts: list[str
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)}</title>
-<link rel="stylesheet" href="{up}assets/style.css">
-<script src="{up}assets/theme.js"></script>
+<link rel="stylesheet" href="{up}assets/style.css?v={v}">
+<script src="{up}assets/theme.js?v={v}"></script>
 </head>
 <body data-page="{page_id}">
 {body}{tags}
@@ -344,6 +398,9 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
             info["theme"] = info["theme"].split(" / ")[0]     # top-level Rebrickable theme
         info.update({k: v for k, v in manifest.get(num, {}).items() if k in ("name", "theme", "year") and v})
         d = set_data(js, info, collect_minifigs(num, out, js, rb), pages, len(pdfs), rb)
+        made = render_pages(pdfs, out, d["slides"])
+        if made:
+            log(f"{num}: rendered {made} full pages")
         (out / "data.js").write_text("window.SET = " + json.dumps(d, ensure_ascii=False, separators=(",", ":"))
                                      + ";\n", encoding="utf-8")
         (out / "index.html").write_text(set_index_html(d), encoding="utf-8")

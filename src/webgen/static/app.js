@@ -50,16 +50,20 @@
         ${bagStarts.length ? `<select id="bagsel" title="Jump to bag">${bagStarts.map(([s, n]) =>
           `<option value="${n}">${esc(bagLabel(s.bag))}</option>`).join("")}</select>` : ""}
         <span class="grow"></span>
-        <span class="muted small" id="pg"></span>
+        <button id="pg" class="pg" title="Show the whole booklet page (F)"></button>
         <button id="ptoggle" title="Parts for this step (P)">Parts</button>
       </div>
       <div class="show-mid">
         <div class="stage" id="stage"></div>
         <aside class="panel" id="panel"></aside>
       </div>
-      <div class="strip" id="strip" aria-label="Coming up"></div>`;
+      <div class="strip" id="strip" aria-label="Coming up"></div>
+      <div class="pageview" id="pageview" hidden></div>`;
     const $ = (id) => document.getElementById(id);
 
+    // full booklet page behind a slide (rendered by generate.py: page_file)
+    const pageImg = (s) => `pages/k${s.pdf}_p${String(s.page).padStart(3, "0")}.jpg`;
+    const bagOf = (s) => S.bags.find((b) => b.key === s.bag);
     const title = (s) => s.t === "bag" ? bagLabel(s.bag) : `Step ${s.step}${s.sub ? "." + s.sub : ""}`;
     const stepNo = (n) => slides.slice(0, n + 1).filter((s) => s.t === "step").length;
 
@@ -67,10 +71,12 @@
       if (s.t === "bag") {
         const loose = s.loose.length ? `<p class="muted">Also take out:</p><div class="loose">${s.loose.map((p) =>
           `<div>${pimg(p[0])}<b>${p[1]}×</b></div>`).join("")}</div>` : "";
-        const bag = S.bags.find((b) => b.key === s.bag);
+        const bag = bagOf(s);
+        const all = bag && bag.parts.length ? `<p class="muted">In this bag:</p><div class="loose all">${bag.parts.map((p) =>
+          `<div title="${esc(part(p[0]).n)} · ${esc(part(p[0]).c || "")}">${pimg(p[0])}<b>${p[1]}×</b></div>`).join("")}</div>` : "";
         return `<div class="bagcard"><div class="bagnum">${esc(s.bag)}</div>
           <h2>Open ${esc(bagLabel(s.bag))}</h2>
-          <p class="muted">${bag ? `${bag.pieces} pieces · ${bag.parts.length} kinds` : ""}</p>${loose}</div>`;
+          <p class="muted">${bag ? `${bag.pieces} pieces · ${bag.parts.length} kinds` : ""}</p>${loose}${all}</div>`;
       }
       return `<img class="main" src="${esc(s.img)}" alt="${esc(title(s))}">
         <span class="badge">${esc(bagLabel(s.bag))} · ${esc(title(s))}${s.x > 1 ? ` · build ${s.x}×` : ""}</span>
@@ -78,7 +84,8 @@
     }
 
     function panel(s) {
-      const list = s.t === "bag" ? s.loose : s.parts;
+      const bag = s.t === "bag" ? bagOf(s) : null;
+      const list = bag ? bag.parts : s.t === "bag" ? s.loose : s.parts;
       if (!list.length) return `<h3>${esc(title(s))}</h3><p class="muted small">No new parts in this step.</p>`;
       return `<h3>${esc(title(s))} · ${sum(list.map((p) => p[1]))} pcs</h3><ul>${list.map((p) =>
         `<li>${pimg(p[0])}<b>${p[1]}×</b><span>${esc(shortName(part(p[0]).n))}${lcMark(p)}<br>
@@ -106,7 +113,8 @@
       $("panel").hidden = !showParts;
       $("strip").innerHTML = strip();
       $("pos").textContent = `${title(s)}  ·  ${s.t === "bag" ? Math.min(steps, stepNo(i) + 1) : stepNo(i)} / ${steps}`;
-      $("pg").textContent = `${S.books > 1 ? `Book ${s.book}, ` : ""}page ${s.page}`;
+      $("pg").textContent = `${S.books > 1 ? `Book ${s.pdf}, ` : ""}page ${s.page} ⤢`;
+      if (!$("pageview").hidden) pageview(true);
       $("prev").disabled = i === 0;
       $("next").disabled = i === slides.length - 1;
       if ($("bagsel")) {
@@ -120,12 +128,24 @@
         if (slides[n] && slides[n].img) new Image().src = slides[n].img;
       }
     }
+    function pageview(open) {
+      const v = $("pageview"), s = slides[i];
+      v.hidden = !open;
+      if (!open) return;
+      v.innerHTML = `<div class="pv-top"><b>${S.books > 1 ? `Book ${s.pdf}, ` : ""}Page ${s.page}</b>
+          <span class="muted small">${esc(title(s))}</span><span class="grow"></span>
+          <a href="${esc(pageImg(s))}" target="_blank" rel="noopener">Open image</a>
+          <button id="pvclose" title="Close (Esc or F)">✕</button></div>
+        <img src="${esc(pageImg(s))}" alt="Booklet page ${s.page}">`;
+    }
     const go = (n) => { const m = clamp(n); if (m !== i) { i = m; render(); } };
 
     $("prev").onclick = () => go(i - 1);
     $("next").onclick = () => go(i + 1);
     $("ptoggle").onclick = () => { showParts = !showParts; store.set("parts", showParts); render(); };
     if ($("bagsel")) $("bagsel").onchange = (ev) => go(+ev.target.value);
+    $("pg").onclick = () => pageview($("pageview").hidden);
+    $("pageview").onclick = (ev) => { if (ev.target.id === "pvclose" || ev.target.id === "pageview") pageview(false); };
     $("strip").onclick = (ev) => { const b = ev.target.closest("button"); if (b) go(+b.dataset.n); };
     $("stage").onclick = (ev) => {
       if (ev.target.closest(".nav.prev")) go(i - 1);
@@ -133,6 +153,8 @@
     };
     document.addEventListener("keydown", (ev) => {
       if (ev.target.matches("input, select, textarea")) return;
+      if (ev.key === "Escape" && !$("pageview").hidden) { pageview(false); return; }
+      if (ev.key.toLowerCase() === "f") { pageview($("pageview").hidden); return; }
       if (ev.key === "ArrowRight" || ev.key === " " || ev.key === "PageDown") { go(i + 1); ev.preventDefault(); }
       else if (ev.key === "ArrowLeft" || ev.key === "PageUp") { go(i - 1); ev.preventDefault(); }
       else if (ev.key === "Home") go(0);

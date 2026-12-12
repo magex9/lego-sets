@@ -83,7 +83,7 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
     def bag_node(st):
         key = st.bag
         if key not in bags:
-            bags[key] = {"bag": st.bag, "bags": st.bags, "book": st.book, "start_page": st.page.number,
+            bags[key] = {"bag": st.bag, "bags": st.bags, "book": st.book, "pdf": st.page.book, "start_page": st.page.number,
                          "loose_parts": [], "steps": []}
         return bags[key]
 
@@ -123,7 +123,7 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
             continue
         if st.kind == "sub":  # sub-steps without a main step (rare)
             continue
-        snode = {"step": st.num, "book": st.book, "page": st.page.number,
+        snode = {"step": st.num, "book": st.book, "pdf": st.page.book, "page": st.page.number,
                  "image": step_image(st), "multiplier": st.multiplier,
                  "parts": [], "sub_steps": []}
         for sub in st.subs:
@@ -131,7 +131,7 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
                 continue
             img = step_image(sub, st)
             parts = unit_parts(sub)
-            snode["sub_steps"].append({"sub_step": sub.num, "page": sub.page.number, "image": img,
+            snode["sub_steps"].append({"sub_step": sub.num, "pdf": sub.page.book, "page": sub.page.number, "image": img,
                                        "multiplier": sub.multiplier,
                                        "parts": [{"element_id": e, "qty": q, "match_confidence": c}
                                                  for e, q, c in parts]})

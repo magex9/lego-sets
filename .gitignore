@@ -12,3 +12,7 @@ instructions/*.part
 __pycache__/
 *.pyc
 .DS_Store
+
+# Firebase CLI
+.firebase/
+firebase-debug.log

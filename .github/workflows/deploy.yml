@@ -1,0 +1,66 @@
+# On every push to main: download the instruction PDFs listed in sets.json, build dist/,
+# and deploy it to Firebase Hosting (https://mx-legoset.web.app).
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MX_LEGOSET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # PDFs are big and rarely change: keep them between runs
+      - name: Cache instruction PDFs
+        uses: actions/cache@v4
+        with:
+          path: instructions/*.pdf
+          key: pdfs-${{ hashFiles('sets.json') }}
+          restore-keys: pdfs-
+
+      # Parsed sets are reused while the parser is unchanged, so only new sets get parsed.
+      # A parser change gives a new key prefix, so everything is parsed again.
+      - name: Cache parsed sets
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/sets
+            data
+          key: parsed-${{ hashFiles('src/legoparse/**') }}-${{ hashFiles('sets.json') }}
+          restore-keys: parsed-${{ hashFiles('src/legoparse/**') }}-
+
+      - name: Download PDFs
+        run: python download.py
+
+      - name: Build site
+        run: python src/build.py
+
+      - name: Deploy
+        if: env.FIREBASE_SA != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MX_LEGOSET }}
+          channelId: live
+          projectId: mx-legoset
+
+      - name: Deploy skipped
+        if: env.FIREBASE_SA == ''
+        run: echo "::warning::No FIREBASE_SERVICE_ACCOUNT_MX_LEGOSET secret; run 'firebase init hosting:github' to add it."

@@ -15,7 +15,6 @@ src/            the builder
   webgen/         JSON → HTML pages; static/ holds the shared CSS and JS
 data/           downloaded caches (Rebrickable tables, minifig pictures). Safe to delete.
 dist/           the generated website. Safe to delete; ./build.sh recreates it.
-publish.sh      pushes dist/ to the gh-pages branch (GitHub Pages)
 ```
 
 ## Adding a set
@@ -23,7 +22,7 @@ publish.sh      pushes dist/ to the gh-pages branch (GitHub Pages)
    `sets.json` and downloads them. Sets with several booklets are saved as `75192-1.pdf`, `75192-2.pdf` and so on.
    Or save a PDF as `instructions/<set number>.pdf` yourself; the next `./download.py` run adds it to `sets.json`.
 2. Run `./build.sh`. Only new or changed PDFs are parsed; the site is rebuilt every time.
-3. Commit `sets.json`, and run `./publish.sh` to update the website on GitHub Pages.
+3. Commit and push `sets.json`. GitHub Actions then rebuilds the site and deploys it to https://mx-legoset.web.app.
 
 `./download.py --dry-run` shows what would be downloaded; `./download.py --refresh` looks every set up again if a link stops working.
 
@@ -45,7 +44,13 @@ The first run creates `.venv` and installs `requirements.txt`. Options:
     Search for a piece (or filter by colour) to see which bag(s) it goes into and how many go in each.
 
 Ticks and your place are saved in the browser (localStorage), separately for each set.
-Everything is static, so the site works opened straight from disk or hosted anywhere (for example GitHub Pages).
+Everything is static, so the site works opened straight from disk or hosted anywhere.
+
+## Hosting
+Every push to `main` runs `.github/workflows/deploy.yml`: it downloads the PDFs in `sets.json`, builds `dist/`
+and deploys it to Firebase Hosting at https://mx-legoset.web.app (project `mx-legoset`, config in `firebase.json`).
+PDFs and parsed sets are cached between runs, so usually only new sets are parsed.
+To deploy by hand instead: `./build.sh && firebase deploy --only hosting`.
 
 ## Where the data comes from
 - Steps, bag numbers, "Nx" counts and the parts index are real text in LEGO's PDFs (see `Profile` in

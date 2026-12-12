@@ -348,12 +348,16 @@
     const done = store.get("qc", {});
     const pieces = (bags) => sum(bags.map((b) => b.pieces));
 
+    // big pictures: each part becomes a little card with its details underneath; small: one line, details to the right
+    const STACK_AT = 80;
+    const stack = () => app.classList.toggle("qc-stack", opts.pics && opts.pic >= STACK_AT);
     function render() {
       const bags = S.bags.filter((b) => opts.extras || (isBag(b.key) || b.key === "main"));
       const kinds = sum(bags.map((b) => b.parts.length));
       app.className = `app-checklist-short${opts.pics ? "" : " no-pics"}${opts.names ? "" : " no-names"}`;
       app.style.setProperty("--qc-col", `${opts.names ? opts.col : 92}px`);
       app.style.setProperty("--qc-img", `${opts.pics ? opts.pic : 0}px`);
+      stack();
       app.innerHTML = `
         <div class="toolbar no-print">
           <button class="primary" id="print">Print</button>
@@ -386,7 +390,7 @@
         document.getElementById(`o-${k}`).onchange = (ev) => { opts[k] = ev.target.checked; store.set("qc-opts", opts); render(); };
       }
       document.getElementById("o-pic").oninput = (ev) => {   // no re-render: just the size
-        opts.pic = +ev.target.value; store.set("qc-opts", opts); app.style.setProperty("--qc-img", `${opts.pic}px`);
+        opts.pic = +ev.target.value; store.set("qc-opts", opts); app.style.setProperty("--qc-img", `${opts.pic}px`); stack();
       };
       document.getElementById("o-col").onchange = (ev) => { opts.col = +ev.target.value; store.set("qc-opts", opts); render(); };
     }
@@ -780,7 +784,8 @@
       const p = part(eid), single = dests[eid].length === 1;
       const tip = [p.n, p.c, p.st, p.sc != null && G.size[p.sc], eidText(eid) && `Element ${eid}`, p.d && `Design ${p.d}`].filter(Boolean).join(" · ");
       return `<div class="rb-card${single ? " single" : ""}${rowDone(eid) ? " done" : ""}" data-e="${eid}" title="${esc(tip)}">
-        ${studs(p)}<button class="rb-pic" title="Zoom in and see its real size">${pimg(eid, "")}</button><div class="rb-meta"><b>×${qtyHere(eid)}</b>${sw(p.c)}<span class="muted">${eidText(eid) || esc(p.d || "")}</span></div>${destHtml(eid)}</div>`;
+        ${studs(p)}<button class="rb-pic" title="Zoom in and see its real size">${pimg(eid, "")}</button><div class="rb-meta"><b>×${qtyHere(eid)}</b>${
+          wiz == null ? `<span class="rb-kind">${esc(DIM[order[1]].of(eid))}</span>` : ""}${sw(p.c)}<span class="muted">${eidText(eid) || esc(p.d || "")}</span></div>${destHtml(eid)}</div>`;
     }
     const findable = (eid) => matches(eid, q) || `${part(eid).st || ""} ${DIM.size.of(eid)} ${DIM.colour.of(eid)}`.toLowerCase().includes(q);
     // last key, then exact colour (shades side by side), size, name
@@ -796,7 +801,7 @@
     };
     const stats = (ids) => {
       const all = sum(ids.map(qtyHere)), n = sum(ids.map(qtyDone));
-      return `${ids.length} kinds · ${n ? `${n} of ${all}` : all} pcs${n && n === all ? " ✓" : ""}`;
+      return `${n ? `${n} of ${all}` : all} pcs${n && n === all ? " ✓" : ""} · ${ids.length} kinds`;
     };
     // groups are <details>, collapsed ones remembered per set ("size:Small", "size:Small/style:Plate")
     const isOpen = (key) => !!q || !closed[key];
@@ -811,6 +816,16 @@
       const html = groupBy(ids, order[0]).map(([v, g1]) => {
         const gk = `${order[0]}:${v}`;
         shownGroups[gk] = g1;
+        if (wiz == null) {
+          /* one grid per group: the second key (style, size or colour) is written on each card after
+             its quantity instead of starting a new heading, so the rows stay full */
+          const sorted = [...g1].sort((a, b) => rank(order[1], DIM[order[1]].of(a)) - rank(order[1], DIM[order[1]].of(b))
+            || DIM[order[1]].of(a).localeCompare(DIM[order[1]].of(b)) || cardOrder(a, b));
+          if (isOpen(gk)) shown.push(...sorted);
+          return `<details class="rb-group" data-g="${esc(gk)}" ${isOpen(gk) ? "open" : ""}><summary><h2>${groupLabel(order[0], v, g1)}
+              <span class="gstat muted small">${stats(g1)}</span></h2></summary>
+            <div class="rb-body"><div class="rb-grid">${sorted.map(cardHtml).join("")}</div></div></details>`;
+        }
         const subs = groupBy(g1, order[1]).map(([w, g2]) => {
           const sk = `${gk}/${order[1]}:${w}`;
           g2.sort(cardOrder); shownGroups[sk] = g2;
@@ -819,9 +834,7 @@
               <span class="gstat muted small">${stats(g2)}</span></summary>
             <div class="rb-grid">${g2.map(cardHtml).join("")}</div></details>`;
         }).join("");
-        return wiz != null ? `<section class="rb-group bare">${subs}</section>`
-          : `<details class="rb-group" data-g="${esc(gk)}" ${isOpen(gk) ? "open" : ""}><summary><h2>${groupLabel(order[0], v, g1)}
-              <span class="gstat muted small">${stats(g1)}</span></h2></summary><div class="rb-body">${subs}</div></details>`;
+        return `<section class="rb-group bare">${subs}</section>`;   // the wizard keeps a heading per pile
       }).join("");
       $("list").innerHTML = html || (cur === "\u0000none" ? ""
         : `<p class="empty">${hideDone && !q ? (cur ? "This pile is sorted. 🎉" : "Everything is sorted. 🎉") : "No parts match."}</p>`);

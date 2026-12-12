@@ -569,21 +569,41 @@ def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = ()
 
 
 def colour_studs(d: dict) -> str:
-    """The set's colours as a row of round studs, most pieces first (spares not counted)."""
+    """The set's colours as a row of square tiles, most pieces first (spares not counted).
+    Each carries data-* facts for the hover card (static/theme.js)."""
     use: dict[str, int] = {}
+    kinds: dict[str, dict[str, int]] = {}
+    in_bags: dict[str, set] = {}
+    spares: dict[str, int] = {}
+    numbered = [b["key"] for b in d["bags"] if re.fullmatch(r"\d+(\+\d+)*", b["key"])]
     for b in d["bags"]:
-        if b["key"] == "extra":
-            continue
         for eid, q in b["parts"]:
             c = (d["parts"].get(eid) or {}).get("c")
-            if c:
-                use[c] = use.get(c, 0) + q
+            if not c:
+                continue
+            if b["key"] == "extra":
+                spares[c] = spares.get(c, 0) + q
+                continue
+            use[c] = use.get(c, 0) + q
+            kinds.setdefault(c, {})
+            kinds[c][eid] = kinds[c].get(eid, 0) + q
+            if b["key"] in numbered:
+                in_bags.setdefault(c, set()).add(b["key"])
     if not use:
         return ""
     total = sum(use.values())
-    studs = "".join(f'<i style="--c:{e(d["colours"].get(c) or "#999999")}" title="{e(c)}: {q:,} pieces ({100 * q / total:.0f}%)"></i>'
-                    for c, q in sorted(use.items(), key=lambda x: (-x[1], x[0])))
-    return f'<div class="colour-studs" aria-label="{len(use)} colours, most used first">{studs}</div>'
+    short = lambda n: re.sub(r"\s+", " ", re.sub(r"\s*\[[^\]]*\]", "", n)).strip()
+    tiles = []
+    for rank, (c, q) in enumerate(sorted(use.items(), key=lambda x: (-x[1], x[0])), 1):
+        top_eid, top_q = max(kinds[c].items(), key=lambda x: (x[1], x[0]))
+        attrs = {"n": c, "hex": d["colours"].get(c) or "#999999", "q": q, "pct": f"{100 * q / total:.1f}",
+                 "r": f"{rank} of {len(use)}", "k": len(kinds[c]),
+                 "top": f"{short(d['parts'][top_eid]['n'])} ×{top_q}",
+                 "bags": f"{len(in_bags.get(c, ()))} of {len(numbered)}" if numbered else "",
+                 "sp": spares.get(c, 0)}
+        data = " ".join(f'data-{k}="{e(str(v))}"' for k, v in attrs.items())
+        tiles.append(f'<i tabindex="0" style="--c:{e(attrs["hex"])}" aria-label="{e(c)}: {q:,} pieces" {data}></i>')
+    return f'<div class="colour-studs" aria-label="{len(use)} colours, most used first">{"".join(tiles)}</div>'
 
 
 def section_html(d: dict, sid: str, title: str) -> str:

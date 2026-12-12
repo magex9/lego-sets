@@ -7,6 +7,7 @@ On a fresh clone: `./download.py && ./build.sh`. The PDFs aren't in git (too big
 ```
 sets.json       which sets you have: each booklet's lego.com URL and size (committed instead of the PDFs)
 download.py     downloads any booklet in sets.json that isn't in instructions/ yet
+deploy.sh       download + build + deploy to Firebase Hosting
 instructions/   the booklets, named by set number: 75104.pdf
                 (several booklets for one set: 10276-1.pdf, 10276-2.pdf ...)
 src/            the builder
@@ -22,7 +23,7 @@ dist/           the generated website. Safe to delete; ./build.sh recreates it.
    `sets.json` and downloads them. Sets with several booklets are saved as `75192-1.pdf`, `75192-2.pdf` and so on.
    Or save a PDF as `instructions/<set number>.pdf` yourself; the next `./download.py` run adds it to `sets.json`.
 2. Run `./build.sh`. Only new or changed PDFs are parsed; the site is rebuilt every time.
-3. Commit and push `sets.json`. GitHub Actions then rebuilds the site and deploys it to https://mx-legoset.web.app.
+3. Commit `sets.json`, and run `./deploy.sh` to put the site online at https://mx-legoset.web.app.
 
 `./download.py --dry-run` shows what would be downloaded; `./download.py --refresh` looks every set up again if a link stops working.
 
@@ -47,10 +48,9 @@ Ticks and your place are saved in the browser (localStorage), separately for eac
 Everything is static, so the site works opened straight from disk or hosted anywhere.
 
 ## Hosting
-Every push to `main` runs `.github/workflows/deploy.yml`: it downloads the PDFs in `sets.json`, builds `dist/`
-and deploys it to Firebase Hosting at https://mx-legoset.web.app (project `mx-legoset`, config in `firebase.json`).
-PDFs and parsed sets are cached between runs, so usually only new sets are parsed.
-To deploy by hand instead: `./build.sh && firebase deploy --only hosting`.
+`./deploy.sh` downloads any missing PDFs, builds `dist/` and deploys it to Firebase Hosting at
+https://mx-legoset.web.app (project `mx-legoset`, config in `firebase.json`). It runs from your machine
+using your `firebase login`; nothing runs on GitHub.
 
 ## Where the data comes from
 - Steps, bag numbers, "Nx" counts and the parts index are real text in LEGO's PDFs (see `Profile` in

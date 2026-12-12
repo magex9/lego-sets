@@ -1,0 +1,14 @@
+# transitory caches (Rebrickable downloads, minifig pictures)
+data/
+dist/
+
+# instruction PDFs: large (71040.pdf is 242 MB, over GitHub's 100 MB file limit) and LEGO's copyright
+instructions/*.pdf
+instructions/*.PDF
+instructions/*.part
+
+# Python / OS
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

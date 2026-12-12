@@ -1,0 +1,294 @@
+"""Build dist/: index.html listing every set, and per set an overview page plus
+instructions (slideshow), quick checklist, full checklist and re-bag sorter.
+
+The per-set pages are small HTML shells; assets/app.js renders them from sets/<n>/data.js.
+Data is loaded with a <script> tag (not fetch) so the site also works opened from disk.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from datetime import date
+from html import escape
+from pathlib import Path
+
+import pymupdf
+
+STATIC = Path(__file__).parent / "static"
+SECTIONS = [
+    ("instructions", "Instructions", "Step-by-step slideshow with upcoming steps along the bottom."),
+    ("checklist-short", "Quick checklist", "Compact, printable parts list per bag. Fits on as few pages as possible."),
+    ("checklist-full", "Full checklist", "Every part, step by step, with names, colours and IDs. Ticks are saved."),
+    ("rebag", "Re-bag sorter", "Look up a loose piece and see which bag it goes back into for the next builder."),
+]
+
+
+def e(s) -> str:
+    return escape(str(s)) if s is not None else ""
+
+
+# ------------------------------------------------------------------ data model for the pages
+def bag_key(p: dict) -> str:
+    if p["bag"] is not None:
+        return str(p["bag"])
+    if p["step"] == "Minifig":
+        return "minifig"
+    if p["step"] == "Extra":
+        return "extra"
+    return "main"
+
+
+BAG_LABEL = {"minifig": "Minifigure parts", "extra": "Extras / spares", "main": "Build"}
+
+
+def set_data(js: dict, info: dict, figs: list[dict], pages: int, books: int, rb) -> dict:
+    parts = {}
+    colours = {}
+    for eid, d in js["parts"].items():
+        c = d.get("lego_colour") or d.get("bricklink_colour")
+        parts[eid] = {"n": d.get("part_name") or "Unknown part", "c": c, "bl": d.get("bricklink_colour"),
+                      "d": d.get("design_id"), "img": d.get("picture_file"), "q": d.get("index_qty")}
+        if c and c not in colours:
+            colours[c] = rb.colour_hex(d.get("bricklink_colour")) or rb.colour_hex(c) or "#999999"
+
+    # pieces per bag (the checklists group by these)
+    bag_counts: dict[str, dict[str, int]] = {}
+    for p in js["pieces"]:
+        if not p["element_id"]:
+            continue
+        b = bag_counts.setdefault(bag_key(p), {})
+        b[p["element_id"]] = b.get(p["element_id"], 0) + 1
+
+    def order(k):
+        return (0, int(k)) if k.isdigit() else (1, ["main", "minifig", "extra"].index(k))
+    bags = [{"key": k, "label": f"Bag {k}" if k.isdigit() else BAG_LABEL[k],
+             "parts": sorted(([eid, q] for eid, q in v.items()), key=lambda x: (
+                 parts.get(x[0], {}).get("c") or "", parts.get(x[0], {}).get("n") or "")),
+             "pieces": sum(v.values())}
+            for k, v in sorted(bag_counts.items(), key=lambda kv: order(kv[0]))]
+
+    # slides, in document order: a title card per bag, then each step
+    def plist(lst):
+        return [[x["element_id"], x["qty"]] + ([1] if (x.get("match_confidence") or 1) < 0.6 else [])
+                for x in lst if x["element_id"]]
+    slides = []
+    for node in js["bags"]:
+        bkey = str(node["bag"]) if node["bag"] is not None else "main"
+        if node["bag"] is not None:
+            slides.append({"t": "bag", "bag": bkey, "book": node["book"], "page": node["start_page"],
+                           "loose": plist(node["loose_parts"])})
+        for st in node["steps"]:
+            merged = plist(st["parts"])
+            for sub in st["sub_steps"]:
+                if sub["page"] != st["page"] and sub["image"]:   # on its own page: own slide
+                    slides.append({"t": "step", "bag": bkey, "step": st["step"], "sub": sub["sub_step"],
+                                   "book": st["book"], "page": sub["page"], "img": sub["image"],
+                                   "x": sub["multiplier"], "parts": plist(sub["parts"])})
+                else:                                            # drawn inside the step's picture
+                    merged += plist(sub["parts"])
+            slides.append({"t": "step", "bag": bkey, "step": st["step"], "book": st["book"],
+                           "page": st["page"], "img": st["image"], "x": st["multiplier"],
+                           "parts": merged})
+
+    s = js["set"]
+    return {
+        "num": s["set_number"], "name": info.get("name") or s.get("name") or f"Set {s['set_number']}",
+        "year": info.get("year"), "theme": info.get("theme"),
+        "pieces": s["index_piece_count"], "pages": pages, "books": books,
+        "bagCount": s["bag_count"], "generated": s["generated"],
+        "minifigs": figs, "colours": colours, "parts": parts, "bags": bags, "slides": slides,
+        "checks": {"index": js["checks"]["index_total"], "checklist": js["checks"]["checklist_total"],
+                   "mismatch": len(js["checks"]["elements_not_matching_index"]),
+                   "lowConfidence": len(js["checks"]["low_confidence_matches"])},
+    }
+
+
+# ------------------------------------------------------------------ assets per set
+def render_cover(pdf: Path, out: Path, width_px=900) -> int:
+    """Title page of the first booklet as cover.jpg. Returns that booklet's page count."""
+    doc = pymupdf.open(pdf)
+    n = len(doc)
+    if not out.exists() or out.stat().st_mtime < pdf.stat().st_mtime:
+        page = doc[0]
+        pix = page.get_pixmap(dpi=round(width_px / page.rect.width * 72))
+        pix.save(out, jpg_quality=85)
+    return n
+
+
+def collect_minifigs(num: str, out_dir: Path, js: dict, rb) -> list[dict]:
+    figs = []
+    for f in rb.minifigs(num):
+        src = rb.fig_image(f)
+        img = None
+        if src:
+            (out_dir / "minifigs").mkdir(exist_ok=True)
+            shutil.copy2(src, out_dir / "minifigs" / src.name)
+            img = f"minifigs/{src.name}"
+        figs.append({"name": f["name"], "qty": f["qty"], "img": img, "id": f["fig_num"]})
+    if not figs:   # no Rebrickable inventory: show the minifigure parts found in the booklet
+        for x in js["no_bag"]:
+            if x["label"] == "Minifig":
+                p = js["parts"].get(x["element_id"], {})
+                figs.append({"name": p.get("part_name") or x["element_id"], "qty": x["qty"],
+                             "img": p.get("picture_file"), "id": x["element_id"], "part": True})
+    return figs
+
+
+# ------------------------------------------------------------------ HTML
+def page(title: str, body: str, depth: int, page_id: str = "", scripts: list[str] = ()) -> str:
+    up = "../" * depth
+    tags = "".join(f'\n<script src="{s}"></script>' for s in scripts)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)}</title>
+<link rel="stylesheet" href="{up}assets/style.css">
+</head>
+<body data-page="{page_id}">
+{body}{tags}
+</body>
+</html>
+"""
+
+
+def minifig_strip(figs: list[dict], prefix: str, limit: int | None = None) -> str:
+    if not figs:
+        return '<p class="muted small">No minifigures</p>'
+    shown = figs if limit is None else figs[:limit]
+    items = "".join(
+        f'<figure class="fig" title="{e(f["name"])}">'
+        + (f'<img loading="lazy" src="{prefix}{e(f["img"])}" alt="{e(f["name"])}">' if f["img"]
+           else '<div class="fig-ph">?</div>')
+        + (f'<span class="fig-q">×{f["qty"]}</span>' if f["qty"] > 1 else "")
+        + "</figure>" for f in shown)
+    more = f'<span class="fig-more">+{len(figs) - len(shown)}</span>' if len(figs) > len(shown) else ""
+    return f'<div class="figs">{items}{more}</div>'
+
+
+def meta_line(d: dict) -> str:
+    bits = [f"#{d['num']}"] + [x for x in (d.get("year"), d.get("theme")) if x]
+    return " · ".join(e(b) for b in bits)
+
+
+def index_html(sets: list[dict]) -> str:
+    cards = []
+    for d in sets:
+        pre = f"sets/{d['num']}/"
+        figs_note = sum(f["qty"] for f in d["minifigs"] if not f.get("part"))
+        cards.append(f"""
+<a class="card" href="{pre}index.html">
+  <div class="cover"><img loading="lazy" src="{pre}cover.jpg" alt="Cover of {e(d['name'])}"></div>
+  <div class="card-body">
+    <div class="eyebrow">{meta_line(d)}</div>
+    <h2>{e(d['name'])}</h2>
+    <dl class="stats">
+      <div><dt>Pieces</dt><dd>{d['pieces']:,}</dd></div>
+      <div><dt>Pages</dt><dd>{d['pages']}</dd></div>
+      <div><dt>Bags</dt><dd>{d['bagCount'] or '–'}</dd></div>
+      <div><dt>Minifigs</dt><dd>{figs_note or '–'}</dd></div>
+    </dl>
+    {minifig_strip(d['minifigs'], pre, 12)}
+  </div>
+</a>""")
+    body = f"""
+<header class="site-head">
+  <div class="wrap">
+    <h1>LEGO sets</h1>
+    <p class="muted">{len(sets)} set{'s' if len(sets) != 1 else ''} · {sum(d['pieces'] for d in sets):,} pieces</p>
+  </div>
+</header>
+<main class="wrap">
+  <div class="grid">{''.join(cards)}
+  </div>
+</main>
+<footer class="wrap muted small">Generated {date.today().isoformat()}. Put a new <code>&lt;set number&gt;.pdf</code> in <code>instructions/</code> and run <code>./build.sh</code>.</footer>"""
+    return page("LEGO sets", body, 0, "home")
+
+
+def set_index_html(d: dict) -> str:
+    tiles = "".join(f"""
+    <a class="tile tile-{sid}" href="{sid}.html"><h3>{title}</h3><p>{desc}</p></a>""" for sid, title, desc in SECTIONS)
+    figs = ""
+    if d["minifigs"]:
+        label = "Minifigure parts" if d["minifigs"][0].get("part") else "Minifigures"
+        def fig(f):
+            img = (f'<img loading="lazy" src="{e(f["img"])}" alt="{e(f["name"])}">' if f["img"]
+                   else '<div class="fig-ph">?</div>')
+            qty = f" ×{f['qty']}" if f["qty"] > 1 else ""
+            return f"<figure>{img}<figcaption>{e(f['name'])}{qty}</figcaption></figure>"
+        figs = (f'<section><h2>{label}</h2><div class="fig-grid">'
+                + "".join(fig(f) for f in d["minifigs"]) + "</div></section>")
+    c = d["checks"]
+    note = ""
+    if c["index"] != c["checklist"] or c["mismatch"]:
+        note = (f'<p class="note small">Parts check: the booklet\'s parts list has {c["index"]:,} pieces and '
+                f'the step checklist found {c["checklist"]:,}; {c["mismatch"]} part type(s) differ.</p>')
+    bags = "".join(f'<li><b>{e(b["label"])}</b> <span class="muted">{b["pieces"]} pcs · {len(b["parts"])} kinds</span></li>'
+                   for b in d["bags"])
+    body = f"""
+<header class="site-head"><div class="wrap"><a class="back" href="../../index.html">← All sets</a></div></header>
+<main class="wrap">
+  <section class="hero">
+    <img class="hero-cover" src="cover.jpg" alt="Cover of {e(d['name'])}">
+    <div>
+      <div class="eyebrow">{meta_line(d)}</div>
+      <h1>{e(d['name'])}</h1>
+      <dl class="stats big">
+        <div><dt>Pieces</dt><dd>{d['pieces']:,}</dd></div>
+        <div><dt>Pages</dt><dd>{d['pages']}{f" in {d['books']} books" if d['books'] > 1 else ""}</dd></div>
+        <div><dt>Bags</dt><dd>{d['bagCount'] or '–'}</dd></div>
+        <div><dt>Steps</dt><dd>{sum(1 for s in d['slides'] if s['t'] == 'step' and 'sub' not in s)}</dd></div>
+      </dl>
+      <div class="tiles">{tiles}
+      </div>
+      {note}
+    </div>
+  </section>
+  {figs}
+  <section><h2>Bags</h2><ul class="bag-list">{bags}</ul></section>
+</main>"""
+    return page(f"{d['num']} {d['name']}", body, 2, "set")
+
+
+def section_html(d: dict, sid: str, title: str) -> str:
+    nav = "".join(f'<a href="{s}.html"{" aria-current=page" if s == sid else ""}>{t}</a>'
+                  for s, t, _ in SECTIONS)
+    body = f"""
+<header class="bar no-print">
+  <a class="back" href="index.html" title="Set overview">←</a>
+  <div class="bar-title"><b>{e(d['name'])}</b> <span class="muted">#{e(d['num'])}</span></div>
+  <nav class="tabs">{nav}</nav>
+</header>
+<main id="app" class="app-{sid}"></main>"""
+    return page(f"{title} · {d['num']} {d['name']}", body, 2, sid, ["data.js", "../../assets/app.js"])
+
+
+# ------------------------------------------------------------------ entry point
+def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log) -> None:
+    (dist / "assets").mkdir(parents=True, exist_ok=True)
+    for f in STATIC.iterdir():
+        shutil.copy2(f, dist / "assets" / f.name)
+    summaries = []
+    for num, pdfs in sets:
+        out = dist / "sets" / num
+        jpath = out / f"{num}.json"
+        if not jpath.exists():
+            log(f"{num}: no parsed data, skipped")
+            continue
+        js = json.loads(jpath.read_text(encoding="utf-8"))
+        pages = render_cover(pdfs[0], out / "cover.jpg")
+        pages += sum(len(pymupdf.open(p)) for p in pdfs[1:])
+        d = set_data(js, rb.set_info(num), collect_minifigs(num, out, js, rb), pages, len(pdfs), rb)
+        (out / "data.js").write_text("window.SET = " + json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+                                     + ";\n", encoding="utf-8")
+        (out / "index.html").write_text(set_index_html(d), encoding="utf-8")
+        for sid, title, _ in SECTIONS:
+            (out / f"{sid}.html").write_text(section_html(d, sid, title), encoding="utf-8")
+        summaries.append(d)
+        log(f"{num} {d['name']}: {len(d['slides'])} slides, {len(d['minifigs'])} minifigs")
+    summaries.sort(key=lambda d: (d.get("year") or "", d["num"]))
+    (dist / "index.html").write_text(index_html(summaries), encoding="utf-8")
+    (dist / ".nojekyll").write_text("")   # for GitHub Pages
+    log(f"wrote {dist / 'index.html'} ({len(summaries)} sets)")

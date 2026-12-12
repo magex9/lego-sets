@@ -159,12 +159,28 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 .pv-top .muted { color: #bbb; }
 .pv-top a { color: #fff; font-size: .9rem; }
 .pageview img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; background: #fff; border-radius: 4px; cursor: zoom-out; }
-.panel { width: 290px; background: var(--card); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
+.panel { width: clamp(320px, 30vw, 440px); background: var(--card); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
 .panel[hidden] { display: none; }
 .panel h3 { font-size: .95rem; }
 .panel ul { list-style: none; padding: 0; margin: 0; }
 .panel li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--soft); font-size: .82rem; }
 .panel li b { min-width: 2.2em; }
+/* parts for the step: big picture, big colour square, studs and a size bar; tap for the zoom */
+.panel li.pp { align-items: stretch; gap: 10px; padding: 8px 0; font-size: .88rem; cursor: zoom-in; }
+.pp-pic { flex: 0 0 132px; height: 120px; padding: 0; border: 0; border-radius: 8px; background: var(--rb-bg, #e8eaed); cursor: zoom-in; }
+.pp-pic img { width: 100%; height: 100%; object-fit: contain; display: block; mix-blend-mode: var(--rb-blend, multiply); }
+.pp:hover .pp-pic { outline: 2px solid var(--accent); }
+.pp-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pp-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.panel .pp-q { font-size: 1.5rem; line-height: 1; }
+.pp-name { font-weight: 600; line-height: 1.25; }
+.pp-col { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.pp-sw { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 6px; border: 1px solid rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.sizebar { position: relative; height: 10px; background: var(--soft); border-radius: 5px; margin-top: auto; margin-bottom: 16px; }
+.sb-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); opacity: .65; border-radius: 5px; }
+.sb-ref { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
+.sb-label { position: absolute; left: 0; top: 12px; font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.pp .studs { flex-direction: column; align-items: flex-end; }
 .strip { display: flex; gap: 8px; padding: 8px 12px; background: #26282a; overflow-x: auto; scrollbar-width: thin; }
 .strip button { flex: 0 0 auto; width: 150px; height: 96px; padding: 0; border: 2px solid transparent; border-radius: 6px; background: #d9dfe3; overflow: hidden; position: relative; }
 .strip button img { width: 100%; height: 100%; object-fit: contain; }

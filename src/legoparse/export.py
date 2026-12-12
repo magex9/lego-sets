@@ -68,10 +68,16 @@ def export_set(out_dir: Path, meta: dict, docs: dict, steps: list[Step], index: 
             return f"{pre}{bag}s{main.num:03d}_sub{st.num:02d}.jpg"
         return f"{pre}{bag}s{st.num:03d}.jpg"
 
+    taken: set[str] = set()
+
     def step_image(st: Step, main: Step | None = None):
         if not step_images or st.anchor is None or getattr(st.anchor, "region", None) is None:
             return None
         rel = f"steps/{step_name(st, main)}"
+        # a step with two sub-builds numbers both from 1 (75101 step 52: pages 43 and 58): don't overwrite
+        if rel in taken:
+            rel = rel.replace(".jpg", f"_p{st.page.number:03d}.jpg")
+        taken.add(rel)
         ok = render(docs[st.page.book], st.page.number, st.anchor.region, out_dir / rel, dpi)
         return rel if ok else None
 

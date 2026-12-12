@@ -44,6 +44,43 @@
   };
   const colourOrder = (a, b) => (part(a).c || "~").localeCompare(part(b).c || "~") || part(a).n.localeCompare(part(b).n);
 
+  // how the pictures look: size (slider) and background, the same on every set
+  const BGS = ["#e8eaed", "#ffffff", "#f3ead7", "#dde9f7", "#e3f1e0", "#f6e1ea", "#9aa0a6", "#2b2d30"];
+  const look = { size: prefs.get("rb-size", 160), bg: prefs.get("rb-bg", BGS[0]) };
+  function applyLook() {
+    const root = document.documentElement.style, h = look.bg.replace("#", "");
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    root.setProperty("--rb-w", `${look.size}px`);
+    root.setProperty("--rb-bg", look.bg);
+    // the pictures have white backgrounds: blended into a light colour they vanish; on a dark one they'd turn black
+    root.setProperty("--rb-blend", 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply");
+  }
+  applyLook();
+
+  /* the piece's studs as dots, one per stud in its footprint (2×4: two rows of four), so a long piece
+     stands out from a small one at a glance. Over 10 studs: none drawn.
+     Hollow dots: no studs on top (tiles) or a Technic length (axles, beams, pins). */
+  const SMOOTH = /^(Tile|Peg|Technic|Bar)/;
+  function studs(p) {
+    const [a, b] = p.fp || [0, 0];
+    if (!a || a * b > 10) return `<div class="studs none"></div>`;
+    const dot = `<i${SMOOTH.test(p.st || "") ? ` class="o"` : ""}></i>`;
+    const row = `<span>${dot.repeat(b)}</span>`;
+    return `<div class="studs" title="${a}×${b}: ${a * b} stud${a * b > 1 ? "s" : ""}">${row.repeat(a)}</div>`;
+  }
+
+  /* how big a piece is next to a 2×4 brick: a bar as long as its picture in the booklet's parts index
+     (everything is drawn at one scale there), with a mark where a 2×4 brick would end */
+  const SCALE_MAX = 110;   // pt: about the longest pieces (6×12 plate ~101)
+  function sizeBar(p) {
+    if (!p.sz) return "";
+    const side = Math.max(...p.sz), pct = (v) => `${Math.min(100, 100 * v / SCALE_MAX).toFixed(1)}%`;
+    const fp = p.fp ? `${p.fp[0]}×${p.fp[1]}` : "";
+    return `<div class="sizebar" title="Length compared with a 2×4 brick (approximate)">
+      <span class="sb-fill" style="width:${pct(side)}"></span><span class="sb-ref" style="left:${pct(36.2)}"></span>
+      <span class="sb-label">${fp ? `${esc(fp)} · ` : ""}${side > 40 ? "longer than" : side > 32 ? "about" : "shorter than"} a 2×4</span></div>`;
+  }
+
   // ------------------------------------------------------------ part zoom (click a picture)
   /* Size gauge: the booklet's parts index draws every piece at one scale (about 0.8 pt per mm),
      and part.sz is its picture's size there in pt. The sharp pictures are fitted to a square
@@ -183,9 +220,15 @@
       const bag = s.t === "bag" ? bagOf(s) : null;
       const list = bag ? bag.parts : s.t === "bag" ? s.loose : s.parts;
       if (!list.length) return `<h3>${esc(title(s))}</h3><p class="muted small">No new parts in this step.</p>`;
-      return `<h3>${esc(title(s))} · ${sum(list.map((p) => p[1]))} pcs</h3><ul>${list.map((p) =>
-        `<li>${pimg(p[0])}<b>${p[1]}×</b><span>${esc(shortName(part(p[0]).n))}${lcMark(p)}<br>
-         <span class="muted">${sw(part(p[0]).c)} ${esc(part(p[0]).c || "")}</span></span></li>`).join("")}</ul>`;
+      return `<h3>${esc(title(s))} · ${sum(list.map((p) => p[1]))} pcs</h3>
+        <p class="muted small">Tap a part for a closer look and its real size.</p><ul class="pp-list">${list.map((p) => {
+        const pt = part(p[0]);
+        return `<li class="pp" data-e="${esc(p[0])}" title="${esc(pt.n)}"><button class="pp-pic">${pimg(p[0], "")}</button>
+          <div class="pp-info"><div class="pp-top"><b class="pp-q">${p[1]}×</b>${studs(pt)}</div>
+            <div class="pp-name">${esc(shortName(pt.n))}${lcMark(p)}</div>
+            <div class="pp-col"><span class="pp-sw" style="background:${esc(S.colours[pt.c] || "#ccc")}"></span>${esc(pt.c || "")}</div>
+            ${sizeBar(pt)}</div></li>`;
+      }).join("")}</ul>`;
     }
 
     function strip() {
@@ -244,12 +287,23 @@
     $("pg").onclick = () => pageview($("pageview").hidden);
     $("pageview").onclick = (ev) => { if (ev.target.id === "pvclose" || ev.target.id === "pageview") pageview(false); };
     $("strip").onclick = (ev) => { const b = ev.target.closest("button"); if (b) go(+b.dataset.n); };
+    // a part in the panel (or on a bag card): zoom in, with ← → through this step's parts
+    const partsOf = (s) => { const bag = s.t === "bag" ? bagOf(s) : null; return bag ? bag.parts : s.t === "bag" ? s.loose : s.parts; };
+    const zoomFrom = (eid) => {
+      const list = partsOf(slides[i]);
+      zoomPart(eid, list.map((p) => p[0]), (id) => {
+        const p = list.find((x) => x[0] === id);
+        return `<p class="zoom-where"><span>${esc(title(slides[i]))} <b>${p ? p[1] : ""}×</b></span>${
+          slides[i].x > 1 ? `<span class="muted small">build ${slides[i].x}×: quantity includes all of them</span>` : ""}</p>`;
+      });
+    };
+    $("panel").onclick = (ev) => { const li = ev.target.closest(".pp"); if (li) zoomFrom(li.dataset.e); };
     $("stage").onclick = (ev) => {
       if (ev.target.closest(".nav.prev")) go(i - 1);
       else if (ev.target.closest(".nav.next")) go(i + 1);
     };
     document.addEventListener("keydown", (ev) => {
-      if (ev.target.matches("input, select, textarea")) return;
+      if (ev.target.matches("input, select, textarea") || document.querySelector("dialog[open]")) return;
       if (ev.key === "Escape" && !$("pageview").hidden) { pageview(false); return; }
       if (ev.key.toLowerCase() === "f") { pageview($("pageview").hidden); return; }
       if (ev.key === "ArrowRight" || ev.key === " " || ev.key === "PageDown") { go(i + 1); ev.preventDefault(); }
@@ -486,18 +540,6 @@
     const qtyDone = (eid) => sum(dests[eid].filter(([b]) => !onlyBag || b === onlyBag).map(([b]) => got(eid, b)));
     const rowDone = (eid) => onlyBag ? isFull(eid, onlyBag) : dests[eid].every(([b]) => isFull(eid, b));
 
-    // how the pictures look: size (slider) and background, the same on every set
-    const BGS = ["#e8eaed", "#ffffff", "#f3ead7", "#dde9f7", "#e3f1e0", "#f6e1ea", "#9aa0a6", "#2b2d30"];
-    const look = { size: prefs.get("rb-size", 160), bg: prefs.get("rb-bg", BGS[0]) };
-    function applyLook() {
-      const root = document.documentElement.style, h = look.bg.replace("#", "");
-      const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-      root.setProperty("--rb-w", `${look.size}px`);
-      root.setProperty("--rb-bg", look.bg);
-      // the pictures have white backgrounds: blended into a light colour they vanish; on a dark one they'd turn black
-      root.setProperty("--rb-blend", 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply");
-    }
-    applyLook();
     const bar = document.querySelector(".bar");   // group headings stick just below the page's own bar
     if (bar) document.documentElement.style.setProperty("--bar-h", `${bar.offsetHeight}px`);
 
@@ -708,17 +750,6 @@
       const left = ds.filter(([b]) => !isFull(eid, b)).length;
       return `<details class="dest many"><summary>${ds.length} bags <small>×${total}</small>${
         left < ds.length ? ` <small class="muted">${ds.length - left} done</small>` : ""}</summary>${btns}</details>`;
-    }
-    /* the piece's studs as dots above its picture, one per stud in its footprint (2×4: two rows of four),
-       so a long piece stands out from a small one at a glance. Over 10 studs: none drawn.
-       Hollow dots: no studs on top (tiles) or a Technic length (axles, beams, pins). */
-    const SMOOTH = /^(Tile|Peg|Technic|Bar)/;
-    function studs(p) {
-      const [a, b] = p.fp || [0, 0];
-      if (!a || a * b > 10) return `<div class="studs none"></div>`;
-      const dot = `<i${SMOOTH.test(p.st || "") ? ` class="o"` : ""}></i>`;
-      const row = `<span>${dot.repeat(b)}</span>`;
-      return `<div class="studs" title="${a}×${b}: ${a * b} stud${a * b > 1 ? "s" : ""}">${row.repeat(a)}</div>`;
     }
     function cardHtml(eid) {
       const p = part(eid), single = dests[eid].length === 1;

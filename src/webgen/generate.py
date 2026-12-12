@@ -543,7 +543,7 @@ def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = ()
     bags = "".join(f'<li><b>{e(b["label"])}</b> <span class="muted">{b["pieces"]} pcs · {len(b["parts"])} kinds</span></li>'
                    for b in d["bags"])
     body = f"""
-<header class="site-head"><div class="wrap head-row"><a class="back" href="../../index.html">← All sets</a>{THEME_SLOT}</div></header>
+<header class="site-head"><div class="wrap head-row"><a class="back" href="../../index.html">← All sets</a>{colour_studs(d)}{THEME_SLOT}</div></header>
 <main class="wrap">
   <section class="hero">
     <img class="hero-cover" src="cover.jpg" alt="Cover of {e(d['name'])}">
@@ -568,6 +568,24 @@ def set_index_html(d: dict, about: dict | None = None, booklets: list[dict] = ()
     return page(f"{d['num']} {d['name']}", body, 2, "set", look=lego_look(d))
 
 
+def colour_studs(d: dict) -> str:
+    """The set's colours as a row of round studs, most pieces first (spares not counted)."""
+    use: dict[str, int] = {}
+    for b in d["bags"]:
+        if b["key"] == "extra":
+            continue
+        for eid, q in b["parts"]:
+            c = (d["parts"].get(eid) or {}).get("c")
+            if c:
+                use[c] = use.get(c, 0) + q
+    if not use:
+        return ""
+    total = sum(use.values())
+    studs = "".join(f'<i style="--c:{e(d["colours"].get(c) or "#999999")}" title="{e(c)}: {q:,} pieces ({100 * q / total:.0f}%)"></i>'
+                    for c, q in sorted(use.items(), key=lambda x: (-x[1], x[0])))
+    return f'<div class="colour-studs" aria-label="{len(use)} colours, most used first">{studs}</div>'
+
+
 def section_html(d: dict, sid: str, title: str) -> str:
     nav = "".join(f'<a href="{s}.html"{" aria-current=page" if s == sid else ""}>{t}</a>'
                   for s, t, _ in SECTIONS)
@@ -575,6 +593,7 @@ def section_html(d: dict, sid: str, title: str) -> str:
 <header class="bar no-print">
   <a class="back" href="index.html" title="Set overview">←</a>
   <div class="bar-title"><b>{e(d['name'])}</b> <span class="muted">#{e(d['num'])}</span></div>
+  {colour_studs(d)}
   <nav class="tabs">{nav}</nav>
   {THEME_SLOT}
 </header>

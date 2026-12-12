@@ -110,25 +110,32 @@ section { margin-bottom: 30px; }
 @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
 
 /* ---------- section pages ---------- */
-/* the page bar is a baseplate in the theme's colour (--accent); the title is a smooth tile on it,
-   the section links are bricks with studs (--brick, the current one --brick-on) */
+/* the page bar is a baseplate in a softened theme colour (--accent), its studs tilted away into the
+   distance; the title is a smooth tile on it, the section links are bricks with studs
+   (--brick, the current one --brick-on) */
 .bar {
-  --plate: var(--accent); --brick: #f4f4f2; --brick-ink: #1d1d1b; --brick-on: #c91a09; --brick-on-ink: #fff;
+  --plate: color-mix(in srgb, var(--accent) 55%, var(--card)); --bar-ink: var(--ink);
+  --brick: #f4f4f2; --brick-ink: #1d1d1b; --brick-on: #c91a09; --brick-on-ink: #fff;
   position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px;
-  padding: 10px 16px 9px; flex-wrap: wrap; color: var(--accent-ink);
-  background-color: var(--plate);
+  padding: 10px 16px 9px; flex-wrap: wrap; color: var(--bar-ink);
+  background: var(--plate); isolation: isolate; overflow: hidden;
+  border-bottom: 4px solid color-mix(in srgb, var(--plate), #000 22%);
+  box-shadow: 0 2px 6px rgba(0,0,0,.15);
+}
+.bar::before {   /* the studs, on a plane leaning back from the bottom edge, fading out far away */
+  content: ""; position: absolute; z-index: -1; left: -60%; right: -60%; top: -220%; bottom: 0;
   background-image:
-    radial-gradient(circle at 11px 10px, rgba(255,255,255,.28) 0 4.5px, transparent 5px),
-    radial-gradient(circle at 12.5px 12.5px, rgba(0,0,0,.20) 0 5.5px, transparent 6px);
-  background-size: 22px 22px;
-  border-bottom: 4px solid color-mix(in srgb, var(--plate), #000 28%);
-  box-shadow: 0 2px 6px rgba(0,0,0,.18);
+    radial-gradient(circle at 17px 15px, rgba(255,255,255,.32) 0 8px, transparent 8.8px),
+    radial-gradient(circle at 19px 19px, rgba(0,0,0,.14) 0 9px, transparent 9.8px);
+  background-size: 36px 36px; background-position: center bottom;
+  transform: perspective(360px) rotateX(42deg); transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(to top, #000 25%, transparent 85%); mask-image: linear-gradient(to top, #000 25%, transparent 85%);
 }
 .bar .back { display: grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
   text-decoration: none; font-size: 1.2rem; font-weight: 700; background: var(--brick); color: var(--brick-ink);
   box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), inset 0 0 0 5px color-mix(in srgb, var(--brick), #000 6%), 0 2px 2px rgba(0,0,0,.3); }
 .bar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
-  padding: .3em .8em; border-radius: 4px; background: var(--plate); color: var(--accent-ink);
+  padding: .3em .8em; border-radius: 4px; background: var(--plate); color: var(--bar-ink);
   box-shadow: inset 0 -3px 0 rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.3); }
 .bar-title .muted { color: inherit; opacity: .7; }
 .tabs { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; padding-top: 6px; }
@@ -146,7 +153,15 @@ section { margin-bottom: 30px; }
 }
 .tabs a:hover { transform: translateY(-2px); }
 .tabs a[aria-current] { --b: var(--brick-on); color: var(--brick-on-ink); }
-.bar .theme-label { color: var(--accent-ink); }
+.bar .theme-label { color: var(--bar-ink); }
+/* the set's colours, most used first: round 1×1 stud tops (generate.colour_studs) */
+.colour-studs { display: flex; gap: 3px; min-width: 0; overflow: hidden; flex: 1 1 0; padding: 2px; }   /* takes only the room left: the least-used colours drop off first */
+.colour-studs i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--c);
+  background-image: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), rgba(255,255,255,0) 45%);
+  box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.28), 0 1px 1.5px rgba(0,0,0,.35); }
+.head-row .colour-studs { margin-left: 14px; }
+.head-row .colour-studs i { width: 20px; height: 20px; }
+:root[data-theme=dark] .bar { --plate: color-mix(in srgb, var(--accent) 62%, #8c8c8c); --bar-ink: #1d1a10; }
 @media (max-width: 600px) {
   .bar { gap: 8px 10px; padding: 8px 10px; }
   .tabs { margin-left: 0; gap: 5px; }
@@ -244,11 +259,12 @@ body[data-page=instructions] { height: 100vh; height: 100dvh; display: flex; fle
 .qc-bag { margin-top: 10px; break-inside: auto; }
 .qc-bag h2 { font-size: .95rem; border-bottom: 2px solid var(--ink); padding-bottom: 1px; margin: 0 0 3px; break-after: avoid; }
 .qc-bag h2 span { font-weight: 400; color: var(--muted); font-size: .8rem; }
-.qc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--qc-col, 150px) + 70px), 1fr)); gap: 0 10px; }
-@media print { .qc-grid { grid-template-columns: repeat(auto-fill, minmax(var(--qc-col, 150px), 1fr)); } }
+/* --qc-img: the picture size slider (0 with pictures off); printed at half size, at least 18px */
+.qc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--qc-col, 150px) + 46px + var(--qc-img, 64px)), 1fr)); gap: 0 10px; }
+@media print { .qc-grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--qc-col, 150px) + var(--qc-img, 64px) * .5 - 6px), 1fr)); } }
 .qc { display: flex; align-items: center; gap: 4px; padding: 1px 0; border-bottom: 1px dotted var(--line); font-size: .78rem; min-height: 26px; break-inside: avoid; }
 .qc .box { width: 11px; height: 11px; border: 1.2px solid var(--ink); border-radius: 2px; flex: none; }
-.qc img { width: 24px; height: 24px; object-fit: contain; flex: none; }
+.qc img { width: var(--qc-img, 64px); height: var(--qc-img, 64px); object-fit: contain; flex: none; }
 .qc b { min-width: 2.1em; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
 .qc .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .qc .id { color: var(--muted); font-size: .68rem; flex: none; }
@@ -319,6 +335,8 @@ table.parts input { width: 18px; height: 18px; accent-color: var(--done); }
 .studs span { display: flex; gap: 3px; }
 .studs i { width: 12px; height: 12px; border-radius: 50%; background: #f2c200; border: 1.5px solid #6b5600; box-sizing: border-box; }
 .studs i.o { background: transparent; border-color: var(--ink); }
+.studs.many span { gap: 2px; }
+.studs.many i { width: 8px; height: 8px; border-width: 1px; }
 .rb-card { display: flex; flex-direction: column; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
 .rb-pic { padding: 0; border: 0; background: var(--rb-bg, #e8eaed); border-radius: 6px; cursor: zoom-in; display: block; width: 100%; }
 .rb-pic:hover { outline: 2px solid var(--accent); }
@@ -484,7 +502,7 @@ ul.links a { font-weight: 600; }
   background-size: 250px 250px, 250px 250px, 250px 250px, 250px 250px, 250px 250px, 250px 250px, 100% 100%, 100% 100%;
   background-attachment: fixed;
 }
-:root[data-theme=starwars] .bar { --brick: #d9dde4; --brick-on: #0e1320; --brick-on-ink: #ffe81f; }
+:root[data-theme=starwars] .bar { --plate: color-mix(in srgb, var(--accent) 60%, #7d8496); --bar-ink: #14120a; --brick: #d9dde4; --brick-on: #0e1320; --brick-on-ink: #ffe81f; }
 :root[data-theme=starwars] h1, :root[data-theme=starwars] .theme-head { letter-spacing: .08em; text-transform: uppercase; }
 :root[data-theme=starwars] .site-head h1 { color: var(--accent); }
 
@@ -506,7 +524,7 @@ ul.links a { font-weight: 600; }
   background-size: 220px 180px, 100% 100%;
   background-attachment: fixed;
 }
-:root[data-theme=batman] .bar { --brick: #3a3f47; --brick-ink: #ececea; --brick-on: #111214; --brick-on-ink: #f5c518; }
+:root[data-theme=batman] .bar { --plate: color-mix(in srgb, var(--accent) 60%, #7d8088); --bar-ink: #15130b; --brick: #3a3f47; --brick-ink: #ececea; --brick-on: #111214; --brick-on-ink: #f5c518; }
 :root[data-theme=batman] h1, :root[data-theme=batman] .theme-head { letter-spacing: .04em; text-transform: uppercase; font-weight: 400; }
 :root[data-theme=batman] .site-head { border-bottom: 3px solid var(--accent); margin-bottom: 14px; }
 
@@ -550,7 +568,7 @@ ul.links a { font-weight: 600; }
   background-size: 200px 200px, 100% 100%;
   background-attachment: fixed;
 }
-:root[data-theme=hp] .bar { --brick: #fbf4e2; --brick-ink: #2b1d14; --brick-on: #d3a625; --brick-on-ink: #2b1d14; }
+:root[data-theme=hp] .bar { --plate: color-mix(in srgb, var(--accent) 72%, var(--card)); --bar-ink: #f6d77d; --brick: #fbf4e2; --brick-ink: #2b1d14; --brick-on: #d3a625; --brick-on-ink: #2b1d14; }
 :root[data-theme=hp] .site-head h1 { color: var(--accent); }
 :root[data-theme=hp] .site-head { border-bottom: 2px solid #d3a625; margin-bottom: 14px; }
 :root[data-theme=hp] .card, :root[data-theme=hp] .tile { border-color: #cfb27a; }
@@ -569,7 +587,7 @@ ul.links a { font-weight: 600; }
   .qc-head { margin-top: 0; }
   .qc-head h1 { font-size: 11pt; }
   .qc { font-size: 7pt; min-height: 0; padding: 0; }
-  .qc img { width: 18px; height: 18px; }
+  .qc img { width: max(18px, calc(var(--qc-img, 64px) * .5)); height: max(18px, calc(var(--qc-img, 64px) * .5)); }
   .qc.done { opacity: 1; }
   .qc-bag { margin-top: 5px; }
   .qc-bag h2 { font-size: 8.5pt; }

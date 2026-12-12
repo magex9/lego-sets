@@ -58,15 +58,16 @@
   applyLook();
 
   /* the piece's studs as dots, one per stud in its footprint (2×4: two rows of four), so a long piece
-     stands out from a small one at a glance. Over 10 studs: none drawn.
+     stands out from a small one at a glance. Up to 4 wide and 10 long (smaller dots past 10 studs);
+     bigger plates: none drawn.
      Hollow dots: no studs on top (tiles) or a Technic length (axles, beams, pins). */
   const SMOOTH = /^(Tile|Peg|Technic|Bar)/;
   function studs(p) {
     const [a, b] = p.fp || [0, 0];
-    if (!a || a * b > 10) return `<div class="studs none"></div>`;
+    if (!a || a > 4 || b > 10) return `<div class="studs none"></div>`;
     const dot = `<i${SMOOTH.test(p.st || "") ? ` class="o"` : ""}></i>`;
     const row = `<span>${dot.repeat(b)}</span>`;
-    return `<div class="studs" title="${a}×${b}: ${a * b} stud${a * b > 1 ? "s" : ""}">${row.repeat(a)}</div>`;
+    return `<div class="studs${a * b > 10 ? " many" : ""}" title="${a}×${b}: ${a * b} stud${a * b > 1 ? "s" : ""}">${row.repeat(a)}</div>`;
   }
 
   /* how long a piece is, as a LEGO plate in the piece's colour with one bump per stud (1 to 10),
@@ -343,7 +344,7 @@
 
   // ------------------------------------------------------------ quick checklist (paper saver)
   function quick() {
-    const opts = Object.assign({ pics: true, names: true, extras: true, col: 150 }, store.get("qc-opts", {}));
+    const opts = Object.assign({ pics: true, names: true, extras: true, col: 150, pic: 64 }, store.get("qc-opts", {}));
     const done = store.get("qc", {});
     const pieces = (bags) => sum(bags.map((b) => b.pieces));
 
@@ -352,12 +353,15 @@
       const kinds = sum(bags.map((b) => b.parts.length));
       app.className = `app-checklist-short${opts.pics ? "" : " no-pics"}${opts.names ? "" : " no-names"}`;
       app.style.setProperty("--qc-col", `${opts.names ? opts.col : 92}px`);
+      app.style.setProperty("--qc-img", `${opts.pics ? opts.pic : 0}px`);
       app.innerHTML = `
         <div class="toolbar no-print">
           <button class="primary" id="print">Print</button>
           <label><input type="checkbox" id="o-pics" ${opts.pics ? "checked" : ""}> Pictures</label>
           <label><input type="checkbox" id="o-names" ${opts.names ? "checked" : ""}> Names</label>
           <label><input type="checkbox" id="o-extras" ${opts.extras ? "checked" : ""}> Minifig &amp; extra parts</label>
+          <label title="On paper they print at half this size">Picture size
+            <input type="range" id="o-pic" min="24" max="160" step="8" value="${opts.pic}" ${opts.pics ? "" : "disabled"}></label>
           <label>Columns <select id="o-col">
             ${[[190, "Fewer"], [150, "Normal"], [125, "More"]].map(([v, t]) =>
               `<option value="${v}" ${opts.col === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -381,6 +385,9 @@
       for (const k of ["pics", "names", "extras"]) {
         document.getElementById(`o-${k}`).onchange = (ev) => { opts[k] = ev.target.checked; store.set("qc-opts", opts); render(); };
       }
+      document.getElementById("o-pic").oninput = (ev) => {   // no re-render: just the size
+        opts.pic = +ev.target.value; store.set("qc-opts", opts); app.style.setProperty("--qc-img", `${opts.pic}px`);
+      };
       document.getElementById("o-col").onchange = (ev) => { opts.col = +ev.target.value; store.set("qc-opts", opts); render(); };
     }
     app.addEventListener("click", (ev) => {

@@ -41,6 +41,7 @@
     colourCards();
     carousels();
     figFilter();
+    themeFilter();
     document.addEventListener("change", (ev) => {
       if (!ev.target.classList || !ev.target.classList.contains("theme-pick")) return;
       set(ev.target.value);
@@ -112,6 +113,21 @@
   }
 
   // the home page's minifigure grid: type to narrow it down (name, set number or name, theme)
+  // home page: theme chips show only that theme's sets (All shows every set)
+  function themeFilter() {
+    const chips = document.querySelectorAll("[data-theme-filter]");
+    if (!chips.length) return;
+    document.addEventListener("click", (ev) => {
+      const c = ev.target.closest("[data-theme-filter]");
+      if (!c) return;
+      const t = c.dataset.themeFilter;
+      chips.forEach((x) => x.classList.toggle("on", x === c));
+      document.querySelectorAll(".sets-grid .card").forEach((card) => {
+        card.hidden = !!t && card.dataset.themeOf !== t;
+      });
+    });
+  }
+
   function figFilter() {
     const box = document.querySelector(".fig-filter");
     if (!box) return;

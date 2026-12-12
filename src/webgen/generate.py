@@ -433,9 +433,9 @@ def legacy_badge(d: dict) -> str:
 def card_html(d: dict) -> str:
     pre = f"sets/{d['num']}/"
     figs_note = sum(f["qty"] for f in d["minifigs"] if not f.get("part"))
-    eyebrow = " · ".join(e(b) for b in [f"#{d['num']}", d.get("year")] if b)
+    eyebrow = " · ".join(e(b) for b in [f"#{d['num']}", d.get("year"), d.get("theme")] if b)
     return f"""
-<a class="card" href="{pre}index.html">
+<a class="card" href="{pre}index.html" data-theme-of="{slug(d.get('theme') or 'Other')}">
   <div class="cover"><img loading="lazy" src="{pre}cover.jpg" alt="Cover of {e(d['name'])}"></div>
   <div class="card-body">
     <div class="eyebrow">{eyebrow}{legacy_badge(d)}</div>
@@ -488,23 +488,22 @@ def index_html(sets: list[dict]) -> str:
     for d in sets:
         themes.setdefault(d.get("theme") or "Other", []).append(d)
     order = sorted(themes, key=lambda t: (t == "Other", t.lower()))
-    nav = "".join(f'<a class="chip" href="#{slug(t)}">{e(t)} <span class="muted">{len(themes[t])}</span></a>'
-                  for t in order) if len(order) > 1 else ""
-    groups = "".join(f"""
-  <section class="theme" id="{slug(t)}">
-    <h2 class="theme-head">{e(t)} <span class="muted">{len(themes[t])} set{'s' if len(themes[t]) != 1 else ''} · {sum(d['pieces'] for d in themes[t]):,} pieces</span></h2>
-    <div class="grid">{''.join(card_html(d) for d in themes[t])}
-    </div>
-  </section>""" for t in order)
+    # one grid, all sets side by side (theme by theme); the theme chips filter it
+    nav = (f'<button class="chip on" data-theme-filter="">All <span class="muted">{len(sets)}</span></button>' +
+           "".join(f'<button class="chip" data-theme-filter="{slug(t)}">{e(t)} <span class="muted">{len(themes[t])}</span></button>'
+                   for t in order)) if len(order) > 1 else ""
+    groups = f"""
+  <div class="grid sets-grid">{''.join(card_html(d) for t in order for d in themes[t])}
+  </div>"""
     body = f"""
 <header class="site-head">
-  <div class="wrap">
+  <div class="wrap wide">
     <div class="head-row"><h1>LEGO sets</h1>{THEME_SLOT}</div>
     <p class="muted">{len(sets)} set{'s' if len(sets) != 1 else ''} · {sum(d['pieces'] for d in sets):,} pieces</p>
     <nav class="chips theme-nav">{nav}</nav>
   </div>
 </header>
-<main class="wrap">{all_minifigs_html(sets)}{groups}
+<main class="wrap wide">{groups}{all_minifigs_html(sets)}
 </main>"""
     return page("LEGO sets", body, 0, "home")
 

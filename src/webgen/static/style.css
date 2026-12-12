@@ -32,6 +32,11 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .4em; }
 h2 { font-size: 1.15rem; }
 code { background: var(--soft); padding: 0 .3em; border-radius: 4px; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+.wrap.wide { max-width: none; padding: 0 28px; }   /* home page: sets use the whole width */
+.sets-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin: 10px 0 40px; }
+.sets-grid .card[hidden] { display: none; }
+.theme-nav button.chip { font: inherit; font-size: .82rem; color: inherit; }
+.theme-nav button.chip.on { background: var(--ink); color: var(--card); }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
 .eyebrow { font-size: .8rem; color: var(--muted); letter-spacing: .02em; margin-bottom: .2em; }

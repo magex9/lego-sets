@@ -335,6 +335,16 @@
     ]
   },
   {
+    "number": "42698",
+    "name": "Friends Advent Calendar 2026",
+    "theme": "Friends",
+    "year": 2026,
+    "pieces": 210,
+    "kind": "advent",
+    "legacy": true,
+    "booklets": []
+  },
+  {
     "number": "43179",
     "name": "Mickey Mouse & Minnie Mouse Buildable Characters",
     "theme": "Disney",

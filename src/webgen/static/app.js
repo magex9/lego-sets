@@ -19,8 +19,18 @@
   const part = (eid) => P[eid] || { n: `Element ${eid}`, c: null };
   const sw = (c) => c ? `<span class="swatch" style="background:${esc(S.colours[c] || "#ccc")}"></span>` : "";
   const picOf = (eid) => part(eid).hi || part(eid).img;   // sharp Rebrickable picture, else the booklet's
+  /* pictures that keep a white background: white and very pale parts (clearbg can't tell them from
+     it; same test as generate.is_light) and the booklet's own pictures. They get a white card (.wpic) */
+  const isLight = (hex) => {
+    const h = (hex || "").replace("#", "");
+    if (h.length !== 6) return false;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return 0.299 * r + 0.587 * g + 0.114 * b > 205;
+  };
+  const whitePic = (eid) => { const p = part(eid); return p.hi ? isLight(S.colours[p.c]) : !!p.img; };
+  const wcls = (eid, cls = "") => whitePic(eid) ? `${cls} wpic`.trim() : cls;
   const pimg = (eid, cls = "pimg") => picOf(eid)
-    ? `<img class="${cls}" loading="lazy" src="${esc(picOf(eid))}" alt="">` : `<span class="${cls}"></span>`;
+    ? `<img class="${wcls(eid, cls)}" loading="lazy" src="${esc(picOf(eid))}" alt="">` : `<span class="${cls}"></span>`;
   const eidText = (eid) => /^\d+$/.test(eid) ? eid : "";   // legacy parts without a LEGO element ID
   const isBag = (k) => /^\d+(\+\d+)*$/.test(k);   // "3", or "3+4" for bags opened together
   // "3" -> "Bag 3"; "1+2+3+5" (bags opened together) -> "Bags 1–3, 5". Kept in step with generate.py.
@@ -58,7 +68,10 @@
     root.setProperty("--rb-bg", look.bg);
     // pictures of white parts (and the booklet's) keep a white background: blended into a light tile it
     // vanishes; on a dark tile, or with no tile, it's left alone
-    root.setProperty("--rb-blend", look.bg === "transparent" || 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply");
+    const blend = look.bg === "transparent" || 0.299 * r + 0.587 * g + 0.114 * b < 110 ? "normal" : "multiply";
+    root.setProperty("--rb-blend", blend);
+    // the white card's edge: only when the picture isn't blended into a light tile (there it vanishes anyway)
+    root.setProperty("--wpic-edge", blend === "normal" ? "var(--line)" : "transparent");
   }
   applyLook();
 
@@ -187,7 +200,7 @@
             <button data-mode="pic" class="${in3d ? "" : "on"}">Picture</button>
             <button data-mode="3d" class="${in3d ? "on" : ""}" title="Turn the part round and move the light">3D: turn &amp; light</button></div>` : ""}
           ${in3d ? `<div class="zoom-3d"></div>` : `<div class="zoom-pic" title="Click to zoom in or out">${picOf(id)
-            ? `<img src="${esc(picOf(id))}" alt="${esc(p.n)}">` : `<span class="muted">No picture</span>`}</div>`}</div>
+            ? `<img class="${wcls(id)}" src="${esc(picOf(id))}" alt="${esc(p.n)}">` : `<span class="muted">No picture</span>`}</div>`}</div>
           <div class="zoom-info">
             <h2>${esc(shortName(p.n))}</h2>
             <p class="zoom-ids">${ids.join(" · ")}</p>

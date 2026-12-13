@@ -35,6 +35,12 @@ code { background: var(--soft); padding: 0 .3em; border-radius: 4px; }
 .wrap.wide { max-width: none; padding: 0 28px; }   /* home page: sets use the whole width */
 .sets-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin: 10px 0 40px; }
 .sets-grid .card[hidden] { display: none; }
+/* "Seasonal & extras" under the main sets: advent calendars, holiday sets, add-ons (smaller cards) */
+.extras { margin: 0 0 34px; padding-top: 18px; border-top: 1px solid var(--line); }
+.extras-head { font-size: 1.05rem; margin: 14px 0 0; display: flex; gap: 8px; align-items: baseline; }
+.extras-head .muted { font-size: .85rem; font-weight: 400; }
+.extras-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin: 8px 0 14px; }
+.extras-group[hidden], .extras[hidden] { display: none; }
 .theme-nav button.chip { font: inherit; font-size: .82rem; color: inherit; }
 .theme-nav button.chip.on { background: var(--ink); color: var(--card); }
 .muted { color: var(--muted); }
@@ -421,6 +427,10 @@ table.parts input { width: 18px; height: 18px; accent-color: var(--done); }
 .rb-pic:hover { outline: 2px solid var(--accent); }
 .rb-card img { width: 100%; height: calc(var(--rb-w, 150px) * .72); object-fit: contain; display: block; }
 .rb-pic img, .zoom-pic img { mix-blend-mode: var(--rb-blend, multiply); }   /* white pieces stand out from the tile */
+/* pictures that keep their white background (white parts, the booklet's): a rounded white card,
+   so the white reads as intended on dark pages and dark tiles */
+img.wpic { background: #fff !important; border-radius: 8px; outline: 1px solid var(--line); outline-offset: -1px; }
+.rb-pic img.wpic, .zoom-pic img.wpic { outline-color: var(--wpic-edge, var(--line)); }   /* blended into a light tile: no edge */
 
 /* ---------- part zoom dialog ---------- */
 dialog.zoom { border: 0; border-radius: 14px; padding: 18px; width: min(920px, 96vw); max-height: 94vh;

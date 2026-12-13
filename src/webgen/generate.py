@@ -483,7 +483,32 @@ def all_minifigs_html(sets: list[dict]) -> str:
   </details>"""
 
 
+# sets.json "kind": shown under the main sets, in this order (download.py: KINDS)
+EXTRAS = {"advent": "Advent calendars", "seasonal": "Holiday & seasonal", "addon": "Add-ons & minis"}
+
+
+def extras_html(sets: list[dict]) -> str:
+    """Advent calendars, holiday sets and small add-ons: under the main sets, one row of small cards per kind."""
+    rows = []
+    for kind, title in EXTRAS.items():
+        group = [d for d in sets if d.get("kind") == kind]
+        if group:
+            n = sum(d["pieces"] for d in group)
+            rows.append(f"""
+    <section class="extras-group">
+      <h3 class="extras-head">{e(title)} <span class="muted">{len(group)} · {n:,} pieces</span></h3>
+      <div class="grid sets-grid extras-grid">{''.join(card_html(d) for d in group)}</div>
+    </section>""")
+    if not rows:
+        return ""
+    return f"""
+  <section class="extras" id="extras">
+    <h2 class="theme-head">Seasonal &amp; extras <span class="muted">advent calendars, holiday builds and small add-ons</span></h2>{''.join(rows)}
+  </section>"""
+
+
 def index_html(sets: list[dict]) -> str:
+    main = [d for d in sets if d.get("kind") not in EXTRAS]
     themes: dict[str, list[dict]] = {}
     for d in sets:
         themes.setdefault(d.get("theme") or "Other", []).append(d)
@@ -493,8 +518,8 @@ def index_html(sets: list[dict]) -> str:
            "".join(f'<button class="chip" data-theme-filter="{slug(t)}">{e(t)} <span class="muted">{len(themes[t])}</span></button>'
                    for t in order)) if len(order) > 1 else ""
     groups = f"""
-  <div class="grid sets-grid">{''.join(card_html(d) for t in order for d in themes[t])}
-  </div>"""
+  <div class="grid sets-grid">{''.join(card_html(d) for t in order for d in themes[t] if d in main)}
+  </div>{extras_html(sets)}"""
     body = f"""
 <header class="site-head">
   <div class="wrap wide">
@@ -808,6 +833,8 @@ def build_site(dist: Path, sets: list[tuple[str, list[Path]]], rb, log, manifest
                                                        entry.get("other_booklets") or []), encoding="utf-8")
         for sid, title, _ in SECTIONS:
             (out / f"{sid}.html").write_text(section_html(d, sid, title), encoding="utf-8")
+        if entry.get("kind"):
+            d["kind"] = entry["kind"]
         summaries.append(d)
         log(f"{num} {d['name']}: {len(d['slides'])} slides, {len(d['minifigs'])} minifigs")
     summaries.sort(key=lambda d: (str(d.get("year") or ""), d["num"]))

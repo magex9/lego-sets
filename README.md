@@ -33,6 +33,14 @@ Legacy sets aren't parsed. Their checklists and re-bag sorter use Rebrickable's 
 one "All pieces" group (spares and minifigure parts listed apart). The instructions are the booklet's pages, one per
 slide: save scans as `instructions/<set>.pdf` (or `-1.pdf`, `-2.pdf` …) and rebuild. They're marked "Legacy" on the site.
 
+### Seasonal & extras (advent calendars, holiday sets, add-ons)
+A set's `"kind"` in `sets.json` moves it out of the main grid into the **Seasonal & extras** section under it
+(`dist/index.html#extras`), in smaller cards: `"advent"` (advent calendars), `"seasonal"` (Christmas and other holiday
+sets and decorations) or `"addon"` (small extensions: polybags, gifts with purchase, add-on packs). `./download.py`
+fills it in from Rebrickable's Seasonal/Advent themes when it adds a set; set or change it by hand for anything else.
+Keep `"theme"` as the real theme (Friends, City …) so the theme chips still find it.
+Advent calendars usually have no booklet on lego.com (the builds are printed on the box), so they come in as legacy sets.
+
 ### Sets with more than one version of the booklet
 LEGO sometimes changes parts after a set first ships, and prints a new booklet. lego.com may still link the old one
 (75101: lego.com has 515-piece booklets, the box had booklet 6175800 with 531). The number is on the back of your

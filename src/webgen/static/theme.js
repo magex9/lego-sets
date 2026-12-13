@@ -125,6 +125,10 @@
       document.querySelectorAll(".sets-grid .card").forEach((card) => {
         card.hidden = !!t && card.dataset.themeOf !== t;
       });
+      // the extras rows (advent calendars …) and their section: hidden when the theme has none
+      document.querySelectorAll(".extras-group, .extras").forEach((g) => {
+        g.hidden = !g.querySelector(".card:not([hidden])");
+      });
     });
   }
 

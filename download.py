@@ -36,8 +36,14 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 NAME_RE = re.compile(r"^(\d{3,7})(?:[-_ ].*)?$")
 
 
-FIELDS = ("number", "name", "theme", "year", "pieces", "legacy", "inventory_version", "pinned", "booklets",
+FIELDS = ("number", "name", "theme", "year", "pieces", "kind", "legacy", "inventory_version", "pinned", "booklets",
           "other_booklets")
+# "kind": sets shown apart on the home page, under the main sets ("Seasonal & extras"):
+#   advent    advent calendars
+#   seasonal  Christmas and other holiday sets and decorations
+#   addon     small extensions: polybags, gifts with purchase, add-on packs
+# Missing: a main set. Guessed from Rebrickable's themes when a set is added; edit it freely.
+KINDS = ("advent", "seasonal", "addon")
 REBRICKABLE = ROOT / "data" / "rebrickable"
 
 
@@ -120,6 +126,30 @@ def rebrickable_set(num: str) -> dict | None:
             "year": int(row["year"]), "pieces": int(row["num_parts"] or 0), "legacy": True, "booklets": []}
 
 
+def guess_kind(num: str, name: str | None) -> str | None:
+    """advent / seasonal from Rebrickable's theme tree (Seasonal > Advent > Friends) or the name; else None."""
+    import csv
+    import gzip
+    if name and "advent calendar" in name.lower():
+        return "advent"
+    try:
+        with gzip.open(REBRICKABLE / "sets.csv.gz", "rt", encoding="utf-8") as f:
+            row = next((r for r in csv.DictReader(f) if r["set_num"] in (f"{num}-1", num)), None)
+        with gzip.open(REBRICKABLE / "themes.csv.gz", "rt", encoding="utf-8") as f:
+            themes = {r["id"]: r for r in csv.DictReader(f)}
+    except FileNotFoundError:
+        return None
+    path, t = [], themes.get(row["theme_id"]) if row else None
+    while t:
+        path.append(t["name"])
+        t = themes.get(t["parent_id"])
+    if "Advent" in path:
+        return "advent"
+    if path and path[-1] == "Seasonal":
+        return "seasonal"
+    return None
+
+
 def filenames(num: str, n: int) -> list[str]:
     return [f"{num}.pdf"] if n == 1 else [f"{num}-{i}.pdf" for i in range(1, n + 1)]
 
@@ -189,15 +219,18 @@ def main(argv=None) -> int:
             if old:
                 info.update({k: v for k, v in old.items() if v})   # keep your edits and booklets
                 info["legacy"] = True
+            info["kind"] = info.get("kind") or guess_kind(num, info.get("name"))
             sets[num] = info
             changed = True
             print(f"  not on lego.com: added {info['name']} ({info.get('theme')}, {info.get('year')}) as a legacy set.\n"
                   f"  Its checklist comes from Rebrickable; put scans in instructions/{num}.pdf for the instructions.")
             continue
+        old = sets.get(num, {})
+        info["kind"] = old.get("kind") or guess_kind(num, info.get("name"))
         sets[num] = info
         changed = True
         print(f"  {info['name']} ({info.get('theme') or 'no theme'}, {info.get('year') or '?'}): "
-              f"{len(info['booklets'])} booklet(s)")
+              f"{len(info['booklets'])} booklet(s)" + (f", shown under extras as {info['kind']}" if info["kind"] else ""))
     if changed and not args.dry_run:
         save(sets)
         print(f"updated {MANIFEST.name}")
